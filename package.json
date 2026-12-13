@@ -39,12 +39,12 @@
   },
   "devDependencies": {
     "@tsonic/source-core": "file:../tsonic/packages/source-core",
-    "@types/node": "25.9.1",
+    "@types/node": "26.6.11",
     "@tsonic/host": "file:../tsonic/packages/host",
     "@tsonic/target-api": "file:../tsonic/packages/target-api",
-    "@tsonic/tsts": "file:../tsonic/packages/tsts",
+    "@tsonic/tsts": "file:../tsts-legacy/packages/tsts",
     "@tsonic/typescript-runtime": "file:../typescript-runtime",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   },
   "engines": {
     "node": ">=22.18.0"
