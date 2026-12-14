@@ -1,5 +1,7 @@
 import type { Node, PointerOperationFact } from "@tsonic/tsts";
 
+import { closedConstBinding } from "../program-index.js";
+import { directConstructorFields } from "./direct-object-replacement.js";
 import type { PointerCensus } from "./flow-census.js";
 import { PointerLoweringError } from "./diagnostic.js";
 import {
@@ -248,19 +250,47 @@ function stableAddressPath(census: PointerCensus, expression: Node): boolean {
       source.navigation.isProjectDeclaration(declaration) &&
       !program.hasBindingWrite(declaration);
   }
-  if (source.ast.kindName(expression) === "KindThisKeyword") {
-    return true;
-  }
   if (!source.ast.is.IsPropertyAccessExpression(expression)) {
     return false;
   }
   const property = source.ast.as.AsPropertyAccessExpression(expression);
-  const declaration = source.navigation.sourceReferenceFor(property?.name)?.declaration;
-  return property?.Expression !== undefined &&
-    declaration !== undefined &&
-    source.navigation.isProjectDeclaration(declaration) &&
-    !program.hasBindingWrite(declaration) &&
-    stableAddressPath(census, property.Expression);
+  const receiver = property?.Expression;
+  if (receiver === undefined || !source.ast.is.IsIdentifier(receiver)) {
+    return false;
+  }
+  const field = source.navigation.sourceReferenceFor(property?.name)?.declaration;
+  const owner = source.navigation.sourceReferenceFor(receiver)?.declaration;
+  if (
+    field === undefined || owner === undefined ||
+    !source.navigation.isProjectDeclaration(field) ||
+    program.hasBindingWrite(field) ||
+    !closedConstBinding(source, program, owner)
+  ) {
+    return false;
+  }
+  const uses = source.navigation.referencesToDeclaration(owner);
+  if (uses.length !== 1 || uses[0] !== receiver) {
+    return false;
+  }
+  const construction = source.ast.as.AsVariableDeclaration(owner)?.Initializer;
+  if (construction === undefined || !source.ast.is.IsNewExpression(construction)) {
+    return false;
+  }
+  const target = source.ast.as.AsNewExpression(construction)?.Expression;
+  if (target === undefined || !source.ast.is.IsIdentifier(target)) {
+    return false;
+  }
+  const selected = source.navigation.sourceReferenceFor(target);
+  if (selected === undefined || !selected.project || !source.ast.is.IsClassDeclaration(selected.declaration)) {
+    return false;
+  }
+  const semantics = source.semantics.forNode(construction);
+  const signature = semantics.operations.call(construction)?.selectedSignature;
+  return signature !== undefined &&
+    semantics.declarations.signatureDeclaration(signature) === source.ast.parent(field) &&
+    directConstructorFields(source, program, selected.declaration)?.some(
+      (candidate) => candidate.declaration === field,
+    ) === true;
 }
 
 function auditProducerUses(census: PointerCensus): void {

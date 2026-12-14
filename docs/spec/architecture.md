@@ -309,6 +309,13 @@ heuristic is inspected by the target.
 
 ### Pointers
 
+An unwritten property declaration alone does not certify a stable address.
+A structural view can name the same storage through another declaration.
+Snapshot a field only when its receiver is a closed, unaliased local allocation
+and the selected field is its own stable data property. An escaping receiver,
+an arbitrary call result, or an unproved nested path requires a live location.
+Apply the same stability decision before scalar and object selection.
+
 Canonical pointer lowering remains the exact fallback for open, escaping,
 nullable, identity-observed, unsafe, indirect, or unresolved flows. A complete
 closed component may select:

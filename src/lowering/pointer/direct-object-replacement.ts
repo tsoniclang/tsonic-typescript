@@ -52,12 +52,52 @@ export function planDirectObjectReplacement(
     sourceFile === undefined ||
     source.ast.isDeclarationFile(sourceFile) ||
     storeCalls.length === 0 ||
+    classIsHeritageTarget(source, classDeclaration)
+  ) {
+    return undefined;
+  }
+  const fields = directConstructorFields(source, program, classDeclaration);
+  if (fields === undefined) {
+    return undefined;
+  }
+  const members = source.ast.members(classDeclaration);
+  const typeParameterNames = classTypeParameterNames(source, classNode.TypeParameters?.Nodes);
+  if (typeParameterNames === undefined) {
+    return undefined;
+  }
+  for (const member of members) {
+    if (member === undefined || IsConstructorDeclaration(member)) {
+      continue;
+    }
+    const name = source.ast.name(member);
+    if (name === undefined || !IsIdentifier(name)) {
+      return undefined;
+    }
+  }
+  return Object.freeze({
+    classDeclaration,
+    sourceFile,
+    className: source.ast.text(classNode.name),
+    typeParameterNames,
+    methodName: generatedNames.forClass(classDeclaration).reserve(
+      "$tsonicReplace",
+    ),
+    fields,
+    storeCalls: Object.freeze([...storeCalls]),
+  });
+}
+
+export function directConstructorFields(
+  source: TargetSourceProgram,
+  program: TargetProgramIndex,
+  classDeclaration: Node,
+): readonly DirectObjectReplacementField[] | undefined {
+  if (
     source.ast.extendsHeritageElements(classDeclaration).length !== 0 ||
     source.ast.hasModifierKind(classDeclaration, "abstract") ||
     source.ast.hasModifierKind(classDeclaration, "ambient") ||
     hasDecorator(source, classDeclaration) ||
-    program.hasBindingWrite(classDeclaration) ||
-    classIsHeritageTarget(source, classDeclaration)
+    program.hasBindingWrite(classDeclaration)
   ) {
     return undefined;
   }
@@ -85,30 +125,7 @@ export function planDirectObjectReplacement(
   if (fields === undefined || !classMembersAreReplaceable(source, members)) {
     return undefined;
   }
-  const typeParameterNames = classTypeParameterNames(source, classNode.TypeParameters?.Nodes);
-  if (typeParameterNames === undefined) {
-    return undefined;
-  }
-  for (const member of members) {
-    if (member === undefined || IsConstructorDeclaration(member)) {
-      continue;
-    }
-    const name = source.ast.name(member);
-    if (name === undefined || !IsIdentifier(name)) {
-      return undefined;
-    }
-  }
-  return Object.freeze({
-    classDeclaration,
-    sourceFile,
-    className: source.ast.text(classNode.name),
-    typeParameterNames,
-    methodName: generatedNames.forClass(classDeclaration).reserve(
-      "$tsonicReplace",
-    ),
-    fields,
-    storeCalls: Object.freeze([...storeCalls]),
-  });
+  return fields;
 }
 
 function replacementFields(
