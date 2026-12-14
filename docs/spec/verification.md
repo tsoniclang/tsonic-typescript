@@ -66,6 +66,11 @@ removable-binding counts. Mutating either count, skipping a rewrite, or letting
 one semantic family erase a shared binding before another consumes it must
 fail its owning join.
 
+Address a field through a structural view, then write through the original
+owner. The loaded value must observe the replacement, both for a call-returned
+view and for a second typed alias. Prove that an isolated constructor data field
+still admits direct representation, without a location allocation.
+
 Replacement proof must also combine two disconnected flows of one exact class:
 one unstable component remains canonical while one stable addressed component
 uses the replacement. Suppressing the stable component because of its sibling,

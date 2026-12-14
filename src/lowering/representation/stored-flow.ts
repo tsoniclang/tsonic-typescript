@@ -3,16 +3,12 @@ import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import {
   AsCallExpression,
   AsVariableDeclaration,
-  AsVariableDeclarationList,
   IsCallExpression,
   IsIdentifier,
   IsVariableDeclaration,
-  IsVariableDeclarationList,
-  IsVariableStatement,
-  NodeFlagsConst,
 } from "@tsonic/tsts/target-ast";
 
-import type { TargetProgramIndex } from "../program-index.js";
+import { closedConstBinding, type TargetProgramIndex } from "../program-index.js";
 import type { RepresentationBindingProof } from "./binding-proof.js";
 import {
   representationFactoryArgument,
@@ -141,27 +137,6 @@ function resolveFlow(
     construction,
     projections: Object.freeze(projections),
   });
-}
-
-function closedConstBinding(
-  source: TargetSourceProgram,
-  program: TargetProgramIndex,
-  binding: Node,
-): boolean {
-  if (program.bindingWritesFor(binding).length !== 0) {
-    return false;
-  }
-  const listNode = source.ast.parent(binding);
-  if (!IsVariableDeclarationList(listNode)) {
-    return false;
-  }
-  const list = AsVariableDeclarationList(listNode);
-  const statement = source.ast.parent(listNode);
-  return list !== undefined &&
-    (list.Flags & NodeFlagsConst) !== 0 &&
-    IsVariableStatement(statement) &&
-    !source.ast.hasModifierKind(statement, "export") &&
-    !source.ast.hasModifierKind(statement, "default");
 }
 
 function sealPlan(

@@ -5,6 +5,10 @@ import type {
   TargetSourceProgram,
 } from "@tsonic/target-api/source";
 import {
+  AsVariableDeclarationList,
+  IsVariableDeclarationList,
+  IsVariableStatement,
+  NodeFlagsConst,
   KindElementAccessExpression,
   KindIdentifier,
   KindPropertyAccessExpression,
@@ -45,6 +49,27 @@ interface BindingWriteIndex {
 
 const noNodes = Object.freeze([]) as readonly Node[];
 const noWrites = Object.freeze([]) as readonly SourceBindingWrite[];
+
+export function closedConstBinding(
+  source: TargetSourceProgram,
+  program: TargetProgramIndex,
+  binding: Node,
+): boolean {
+  if (program.bindingWritesFor(binding).length !== 0) {
+    return false;
+  }
+  const listNode = source.ast.parent(binding);
+  if (!IsVariableDeclarationList(listNode)) {
+    return false;
+  }
+  const list = AsVariableDeclarationList(listNode);
+  const statement = source.ast.parent(listNode);
+  return list !== undefined &&
+    (list.Flags & NodeFlagsConst) !== 0 &&
+    IsVariableStatement(statement) &&
+    !source.ast.hasModifierKind(statement, "export") &&
+    !source.ast.hasModifierKind(statement, "default");
+}
 
 export function createTargetProgramIndex(
   source: TargetSourceProgram,
