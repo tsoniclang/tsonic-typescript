@@ -230,7 +230,7 @@ function completeMapPlan(
   }
   const hashCalls = callsToDeclaration(source, hashMethod);
   const equalCalls = callsToDeclaration(source, equalMethod);
-  if (hashCalls.length !== 3 || equalCalls.length !== 2) {
+  if (hashCalls.length !== 3 || equalCalls.length !== 3) {
     return undefined;
   }
   const methodCalls = groupMethodCalls(source, classDeclaration, hashCalls, equalCalls);
@@ -251,7 +251,7 @@ function completeMapPlan(
   );
   const deleteMethod = methodCalls.find((entry) =>
     entry.hashCalls.length === 1 &&
-    entry.equalCalls.length === 0 &&
+    entry.equalCalls.length === 1 &&
     source.ast.parameters(entry.method).length === 1 &&
     !source.ast.hasModifierKind(entry.method, "private")
   );

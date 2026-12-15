@@ -37,6 +37,19 @@ test("contracts exact canonical pointer-key map storage", () => {
   assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "splice"), 0);
 });
 
+test("requires deletion to select the actual colliding entry independently", () => {
+  const input = pointerMapSource().replace(
+    "if (PointerMap.equal(entry[0], key)) {\n        if (bucket.length === 1)",
+    "if (entry[0] === key) {\n        if (bucket.length === 1)",
+  );
+  assert.notEqual(input, pointerMapSource());
+  const fixture = checkedPointerFixture(input);
+  assert.equal(
+    createFixturePointerFlowPlan(fixture.source).optimizedPointerKeyMapCount,
+    0,
+  );
+});
+
 test("rejects an incomplete direct-entry class contract", () => {
   const source = pointerMapSource().replace(
     `  keys(): Key[] {
@@ -272,51 +285,60 @@ class PointerMap extends MapValue<Key, number> {
     return result;
   }
 
-  private find(key: Key): [Entry, Entry[], number] | undefined {
+  private find(key: Key): Entry | undefined {
     const buckets = this.buckets;
     if (buckets === undefined) { return undefined; }
     const bucket = buckets.get(PointerMap.hash(key));
     if (bucket === undefined) { return undefined; }
-    let index = 0;
     for (const entry of bucket) {
-      if (PointerMap.equal(entry[0], key)) { return [entry, bucket, index]; }
-      index++;
+      if (PointerMap.equal(entry[0], key)) { return entry; }
     }
     return undefined;
   }
 
   lookup(key: Key): number {
     const found = this.find(key);
-    return PointerMap.copyValue(found === undefined ? this.zeroValue : found[0][1]);
+    return PointerMap.copyValue(found === undefined ? this.zeroValue : found[1]);
   }
   lookupOk(key: Key): [number, boolean] {
     const found = this.find(key);
     if (found === undefined) { return [PointerMap.copyValue(this.zeroValue), false]; }
-    return [PointerMap.copyValue(found[0][1]), true];
+    return [PointerMap.copyValue(found[1]), true];
   }
   store(key: Key, value: number): void {
     const buckets: Map<number, Entry[]> | undefined = this.buckets;
     if (buckets === undefined) { throw new Error("assignment to entry in nil map"); }
     const hash = PointerMap.hash(key);
-    let bucket = buckets.get(hash);
-    if (bucket === undefined) { bucket = []; buckets.set(hash, bucket); }
-    for (const entry of bucket) {
-      if (PointerMap.equal(entry[0], key)) {
-        entry[1] = PointerMap.copyValue(value);
-        return;
+    const bucket = buckets.get(hash);
+    if (bucket !== undefined) {
+      for (const entry of bucket) {
+        if (PointerMap.equal(entry[0], key)) {
+          entry[1] = PointerMap.copyValue(value);
+          return;
+        }
       }
     }
-    bucket.push([PointerMap.copyKey(key), PointerMap.copyValue(value)]);
+    const entry: Entry = [PointerMap.copyKey(key), PointerMap.copyValue(value)];
+    if (bucket === undefined) { buckets.set(hash, [entry]); }
+    else { bucket.push(entry); }
     this.count++;
   }
   delete(key: Key): void {
-    const found = this.find(key);
-    if (found === undefined) { return; }
-    found[1].splice(found[2], 1);
-    if (found[1].length === 0 && this.buckets !== undefined) {
-      this.buckets.delete(PointerMap.hash(key));
+    const buckets = this.buckets;
+    if (buckets === undefined) { return; }
+    const hash = PointerMap.hash(key);
+    const bucket = buckets.get(hash);
+    if (bucket === undefined) { return; }
+    let index = 0;
+    for (const entry of bucket) {
+      if (PointerMap.equal(entry[0], key)) {
+        if (bucket.length === 1) { buckets.delete(hash); }
+        else { bucket.splice(index, 1); }
+        this.count--;
+        return;
+      }
+      index++;
     }
-    this.count--;
   }
   length(): number { return this.count; }
   isNil(): boolean { return this.buckets === undefined; }

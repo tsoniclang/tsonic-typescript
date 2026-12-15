@@ -359,6 +359,13 @@ projection. A retained allocation never calls a second constructor that adds
 a redundant identity object, and a source file with no retained allocation
 receives no root-location class.
 
+Direct pointer-key maps require one checked hash and equality pair in
+each of the private entry search, store and deletion methods. Only the
+two lookup methods consume the borrowed search result. Store declares
+its copied entry after the replacement check; delete owns its collision
+index. Lower the whole map to identity-and-key storage only when these
+uses, the storage bindings and the copy operations are resolved together.
+
 The replacement proof rejects inheritance, heritage consumers, decorators,
 accessors, computed or private state, nonempty constructors, omitted mutable
 fields, declaration boundaries, and mutable class bindings. Ambient readonly

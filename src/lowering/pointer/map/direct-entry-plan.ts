@@ -82,7 +82,7 @@ export function exactDirectEntryMethodPlan(
   }
 
   const findCalls = callsToDeclaration(source, findMethod);
-  if (findCalls.length !== 3) {
+  if (findCalls.length !== 2) {
     return undefined;
   }
   const callers = new Map<Node, Node>();
@@ -90,6 +90,8 @@ export function exactDirectEntryMethodPlan(
     const method = containingMethod(source, call);
     if (
       method === undefined ||
+      method === storeMethod ||
+      method === deleteMethod ||
       source.ast.parent(method) !== classDeclaration ||
       source.ast.hasModifierKind(method, "static") ||
       callers.has(method)
@@ -98,13 +100,7 @@ export function exactDirectEntryMethodPlan(
     }
     callers.set(method, call);
   }
-  if (!callers.has(deleteMethod)) {
-    return undefined;
-  }
-  const valueCallers = [...callers].filter(([method]) => method !== deleteMethod);
-  if (valueCallers.length !== 2) {
-    return undefined;
-  }
+  const valueCallers = [...callers];
   const lookup = valueCallers.find(([method]) => methodStatements(source, method).length === 2);
   const lookupOk = valueCallers.find(([method]) => methodStatements(source, method).length === 3);
   if (
@@ -213,15 +209,16 @@ function exactStoreShape(
 } | undefined {
   const statements = methodStatements(source, method);
   const variableStatements = statements.filter(IsVariableStatement);
-  if (statements.length !== 8 || variableStatements.length !== 3) {
+  if (statements.length !== 8 || variableStatements.length !== 4) {
     return undefined;
   }
   const storageStatement = variableStatements[0];
-  const entryStatement = variableStatements[2];
+  const entryStatement = variableStatements[3];
   if (
     storageStatement === undefined ||
     entryStatement === undefined ||
     statements[0] !== storageStatement ||
+    statements[5] !== entryStatement ||
     !containsDeclarationReference(source, storageStatement, storageParameter)
   ) {
     return undefined;
