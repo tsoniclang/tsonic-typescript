@@ -1,5 +1,6 @@
 import { pointerOperationFactKey } from "@tsonic/tsts";
 import type { Node, SourceFile } from "@tsonic/tsts";
+import { KindCallExpression } from "@tsonic/tsts/target-ast";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { ProgramGeneratedNames } from "../../generated-names.js";
@@ -71,6 +72,13 @@ export function createDominatingNilCheckPlan(
     retentionReasons,
   );
   const grouped = new Map<Node, Map<Node, GuardCandidate[]>>();
+  const addressed = new Set<Node>();
+  for (const call of program.nodesOfKind(KindCallExpression)) {
+    const operation = source.sourceFacts.getFact(call, pointerOperationFactKey);
+    if (operation?.operation === "address-of" && operation.storageDeclaration !== undefined) {
+      addressed.add(operation.storageDeclaration);
+    }
+  }
   let candidateGuardCount = 0;
   for (const node of program.nodes) {
     const guard = canonicalIdentifierNilGuard(source, node);
@@ -83,7 +91,7 @@ export function createDominatingNilCheckPlan(
       retention.record("external-binding", node);
       continue;
     }
-    if (program.hasBindingWrite(reference.declaration)) {
+    if (addressed.has(reference.declaration) || program.hasBindingWrite(reference.declaration)) {
       retention.record("mutable-binding", node);
       continue;
     }
@@ -255,7 +263,7 @@ function isFirstEvaluatedExpression(
     } else if (source.ast.is.IsCallExpression(parent)) {
       if (
         source.ast.as.AsCallExpression(parent)?.Expression !== current &&
-        !isErasedPointerLoad(
+        !isPointerFirstLoad(
           source,
           pointerFlowPlan,
           parent,
@@ -308,7 +316,7 @@ function selectAnchor(
   return Object.freeze({ kind: "declaration", node: declaration });
 }
 
-function isErasedPointerLoad(
+function isPointerFirstLoad(
   source: TargetSourceProgram,
   pointerFlowPlan: ClosedPointerFlowPlan | undefined,
   call: Node,
@@ -318,7 +326,6 @@ function isErasedPointerLoad(
   if (
     operation?.operation !== "load" ||
     operation.pointerExpression !== pointerExpression ||
-    pointerFlowPlan?.representationFor(call) === "location" ||
     pointerOperationIsFused(pointerFlowPlan, call)
   ) {
     return false;

@@ -256,7 +256,11 @@ first declarator's unconditionally evaluated initializer. The same exact
 first-evaluated-expression proof applies to both. It must not cross an earlier
 declarator, conditional operand, effectful call target/argument, or loop
 initializer. Source binding identity and absence of writes remain mandatory;
-type annotations and generated names never establish dominance.
+type annotations and generated names never establish dominance. Taking a
+binding's address exposes a write even when the lexical name is never
+assigned. A plain pointer load evaluates the pointer first in both direct
+and location forms. Only the checked pointer may be shared, never its
+contents; each reached location read still observes intervening stores.
 An initializer anchor follows its exact finalized declaration, not the enclosing
 statement identity: addressed-local lowering may split that statement. The
 declaration must remain first in exactly one rewritten statement in the selected

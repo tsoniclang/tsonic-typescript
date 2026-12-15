@@ -58,6 +58,9 @@ return zero for nil, evaluate operands once, and introduce no hash closure.
 Forwarding projection proof must distinguish explicit generic instantiation
 from implicit contextual instantiation, retain transformed type arguments in
 both ordinary and property-fused projections, and strictly check printed output.
+Prove nil-check contraction on a location load, intervening store and re-read.
+Distinguish a write to the pointee from a write through the address of the
+pointer binding itself; the latter must retain its original checks.
 
 Source-primitive proof must cover every runtime base, renamed named type-only
 imports, a same-spelled local alias foil, and exact type/binding consumption.

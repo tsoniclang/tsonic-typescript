@@ -72,6 +72,47 @@ export const result = run();
   assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 2);
 });
 
+test("checks the location before the first load without caching its contents", () => {
+  const fixture = checkedPointerFixture(`import type { Pointer } from "./markers.js";
+import { loadPointer, storePointer } from "./markers.js";
+function panic(): never { throw new Error("nil"); }
+export function run(box: Pointer<number> | undefined): number {
+  const before = loadPointer(box ?? panic());
+  storePointer(box ?? panic(), before + 1);
+  return before + loadPointer(box ?? panic());
+}
+`);
+  const result = lowerFixture(fixture);
+  assert.deepEqual(variableNames(fixture.source, result.sourceFile), ["checkedBox"]);
+  assert.equal(countNilChecks(fixture.source, result.sourceFile), 1);
+  assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 2);
+  let accesses = 0;
+  visit(fixture.source, result.sourceFile, (node) => {
+    const property = fixture.source.ast.as.AsPropertyAccessExpression(node);
+    if (property !== undefined && fixture.source.ast.text(property.name) === "value") {
+      accesses += 1;
+    }
+  });
+  assert.equal(accesses, 3);
+});
+
+test("does not reuse a check across writes through the binding's address", () => {
+  const fixture = checkedPointerFixture(`import type { Pointer } from "./markers.js";
+import { addressOf, storePointer } from "./markers.js";
+function panic(): never { throw new Error("nil"); }
+interface Box { value: number }
+export function run(box: Box | undefined): number {
+  const before = (box ?? panic()).value;
+  const ref: Pointer<Box | undefined> = addressOf(box);
+  storePointer(ref, undefined);
+  return before + (box ?? panic()).value;
+}
+`);
+  const result = lowerFixture(fixture);
+  assert.equal(countNilChecks(fixture.source, result.sourceFile), 2);
+  assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 0);
+});
+
 test("retains guards for mutable and conditional-first bindings", () => {
   const fixture = checkedPointerFixture(`function panic(): never { throw new Error("nil"); }
 interface Box { value: number }
