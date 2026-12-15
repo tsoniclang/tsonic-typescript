@@ -13,6 +13,7 @@ import {
 } from "../retention-evidence.js";
 import type { RepresentationProjectionProfile } from "./plan.js";
 import type { RepresentationBindingProof } from "./binding-proof.js";
+import { preservesResultType } from "./shape.js";
 
 export const identityCallableRetentionReasons = Object.freeze([
   "profile-preserved",
@@ -130,14 +131,19 @@ function resolveSpecialization(
     return { kind: "retained", reason: "nonidentity-contract" };
   }
   const parameterReferences = source.navigation.referencesToDeclaration(parameter);
-  const parameterCalls = parameterReferences.map((reference) =>
-    directParameterCallForReference(source, reference)
-  );
-  if (
-    parameterReferences.length === 0 ||
-    parameterCalls.some((call) => call === undefined)
-  ) {
+  if (parameterReferences.length === 0) {
     return { kind: "retained", reason: "open-parameter-use" };
+  }
+  const parameterCalls: Node[] = [];
+  for (const reference of parameterReferences) {
+    const invocation = directParameterCallForReference(source, reference);
+    if (invocation === undefined) {
+      return { kind: "retained", reason: "open-parameter-use" };
+    }
+    if (!preservesResultType(source, invocation.argument, invocation.call)) {
+      return { kind: "retained", reason: "nonidentity-contract" };
+    }
+    parameterCalls.push(invocation.call);
   }
   const ownerReferences = source.navigation.referencesToDeclaration(owner)
     .filter((reference) => !isModuleForwardingReference(source, reference));
@@ -175,9 +181,7 @@ function resolveSpecialization(
       owner,
       parameter,
       parameterIndex,
-      parameterCalls: Object.freeze(parameterCalls.filter(
-        (call): call is Node => call !== undefined,
-      )),
+      parameterCalls: Object.freeze(parameterCalls),
       ownerCalls: Object.freeze(ownerCalls.filter(
         (call): call is Node => call !== undefined,
       )),
@@ -348,20 +352,18 @@ function isCallableParameter(
 function directParameterCallForReference(
   source: TargetSourceProgram,
   reference: Node,
-): Node | undefined {
+): { readonly call: Node; readonly argument: Node } | undefined {
   const parent = source.ast.parent(reference);
   const call = parent !== undefined && source.ast.is.IsCallExpression(parent)
     ? source.ast.as.AsCallExpression(parent)
     : undefined;
   const arguments_ = call?.Arguments?.Nodes ?? [];
-  return call?.Expression === reference &&
+  const argument = arguments_[0];
+  return parent !== undefined && call?.Expression === reference &&
       call.QuestionDotToken === undefined &&
       arguments_.length === 1 &&
-      arguments_[0] !== undefined &&
-      !arguments_.some((argument) =>
-        argument !== undefined && source.ast.is.IsSpreadElement(argument)
-      )
-    ? parent
+      argument !== undefined && !source.ast.is.IsSpreadElement(argument)
+    ? { call: parent, argument }
     : undefined;
 }
 

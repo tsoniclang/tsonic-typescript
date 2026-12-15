@@ -48,6 +48,10 @@ and distinguish aliases from independent allocations through equality,
 hashing, mutation, nesting, and projection. Scalar and representation mutations must cover an
 open consumer, observable nominal identity, missed store, mismatched AST kind,
 duplicate plan consumption, and omitted call-site rewrite.
+Check a structural row between two distinct nominal records, a wider
+result than the actual argument of an endomorphic signature, and immediate
+and stored projections that widen literals. Equal-type substitutions must
+still optimize without weakening any retained boundary.
 
 Direct identity hashing must agree with bound-location and managed-raw hashing,
 return zero for nil, evaluate operands once, and introduce no hash closure.

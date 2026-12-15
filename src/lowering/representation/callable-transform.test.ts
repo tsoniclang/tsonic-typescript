@@ -44,6 +44,25 @@ test("specializes a closed identity callable parameter and every caller", () => 
   assert.deepEqual(callArgumentCounts(fixture, result.sourceFile, "copy"), []);
 });
 
+test("keeps an identity callable that widens the actual input", () => {
+  const fixture = checkedScalarFixture(`
+    function kernel(copy: (value: number) => number) {
+      return copy(41);
+    }
+    export const result = kernel(value => value);
+  `);
+  const plan = createRepresentationProjectionPlan(
+    fixture.source,
+    createTargetProgramIndex(fixture.source, { bindingWrites: true }),
+    "closed-direct",
+    fixtureSourceIdentityFor(fixture.source),
+  );
+  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  assert.equal(plan.identityCallables.retainedCount, 1);
+  assert.deepEqual(callArgumentCounts(fixture, result.sourceFile, "kernel"), [1]);
+  assert.deepEqual(callArgumentCounts(fixture, result.sourceFile, "copy"), [1]);
+});
+
 test("retains an identity implementation for a nonidentity generic contract", () => {
   const fixture = checkedScalarFixture(`declare const storage: unique symbol;
 interface Stored<Value> { readonly [storage]: Value; }

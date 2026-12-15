@@ -33,6 +33,7 @@ export const representationProjectionRetentionReasons = Object.freeze([
   "unpaired-projection",
   "observable-construction",
   "inexact-storage",
+  "different-result-type",
 ] as const);
 
 export type RepresentationProjectionRetentionReason =

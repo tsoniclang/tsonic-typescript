@@ -55,6 +55,37 @@ test("eliminates exact identity and inverse representation calls", () => {
   assert.deepEqual(callTargets(fixture, result.sourceFile), ["next"]);
 });
 
+test("keeps checked changes of type through runtime identity calls", () => {
+  const fixture = checkedScalarFixture(`
+    type Row = { value: number };
+    class Left {
+      declare private readonly brand?: void;
+      declare value: number;
+      static row(value: Left): Row { return value; }
+    }
+    class Right {
+      declare private readonly brand?: void;
+      declare value: number;
+      static from(value: Row): Right { return value; }
+    }
+    function row(value: Row): Row { return value; }
+    export function read(value: Left): Right {
+      return Right.from(row(Left.row(value)));
+    }
+    export function widen(value: Left): Row { return row(value); }
+  `);
+  const plan = createRepresentationProjectionPlan(
+    fixture.source,
+    createTargetProgramIndex(fixture.source, { bindingWrites: true }),
+    "closed-direct",
+    fixtureSourceIdentityFor(fixture.source),
+  );
+  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  assert.equal(plan.identityCandidateCount, 4);
+  assert.equal(result.rewriteCount, 1);
+  assert.deepEqual(callTargets(fixture, result.sourceFile), ["Right.from", "Left.row", "row"]);
+});
+
 test("admits immutable reads of exact static converter methods", () => {
   const fixture = checkedScalarFixture(`class Box<T> {
     constructor(private readonly storage: T) {}
@@ -62,7 +93,7 @@ test("admits immutable reads of exact static converter methods", () => {
     static to<T>(box: Box<T>): T { return box.storage; }
   }
   export const converter = Box.from;
-  export const result = Box.to(Box.from(41));
+  export function result(value: number) { return Box.to(Box.from(value)); }
   `);
   const plan = createRepresentationProjectionPlan(
     fixture.source,
@@ -75,6 +106,32 @@ test("admits immutable reads of exact static converter methods", () => {
   assert.equal(plan.inverseCandidateCount, 1);
   assert.equal(plan.optimizedCount, 1);
   assert.deepEqual(callTargets(fixture, result.sourceFile), []);
+});
+
+test("preserves widening through both immediate and stored projections", () => {
+  const fixture = checkedScalarFixture(`
+    class Box<T> {
+      constructor(private readonly storage: T) {}
+      static from<T>(storage: T): Box<T> { return new Box(storage); }
+      static to<T>(box: Box<T>): T { return box.storage; }
+    }
+    const stored = Box.from(41);
+    export const first = Box.to(stored);
+    export const second = Box.to(Box.from(41));
+  `);
+  const plan = createRepresentationProjectionPlan(
+    fixture.source,
+    createTargetProgramIndex(fixture.source, { bindingWrites: true }),
+    "closed-direct",
+    fixtureSourceIdentityFor(fixture.source),
+  );
+  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  assert.equal(plan.inverseCandidateCount, 2);
+  assert.equal(result.rewriteCount, 0);
+  assert.equal(result.storedConstructionCount, 0);
+  assert.deepEqual(callTargets(fixture, result.sourceFile), [
+    "Box.from", "Box.to", "Box.to", "Box.from",
+  ]);
 });
 
 test("preserves each representation candidate unless selected", () => {

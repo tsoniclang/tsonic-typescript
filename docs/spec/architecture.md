@@ -242,6 +242,15 @@ checked source and facts
     -> atomic artifact publication
 ```
 
+Eliding a representation call must preserve the checked type as well as the
+runtime value. Compare the actual argument at the start of the substitution
+with the result at its end, for direct identities and both immediate and
+stored factory/projection pairs. A declaration that just returns its parameter
+can still change the type. For example, converting a nominal record to a
+structural row and then to a different nominal record may not substitute the
+first record for the second. Keep the original type boundary if the checker
+does not establish identity. Do not reconstruct it with a cast.
+
 Block-local nil-check contraction may start at an expression statement or the
 first declarator's unconditionally evaluated initializer. The same exact
 first-evaluated-expression proof applies to both. It must not cross an earlier
