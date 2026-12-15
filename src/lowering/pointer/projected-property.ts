@@ -3,7 +3,7 @@ import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { PointerTypedFactLedger } from "./flow-fact-ledger.js";
 import type { PointerFlowRepresentation } from "./flow-representation.js";
-import { transparentExpression } from "./flow-syntax.js";
+import { runtimeExpression, transparentExpression } from "./flow-syntax.js";
 import { pointerTypeCanBeUndefined } from "./nullability.js";
 import type { PointerPlanningLedger } from "./planning-ledger.js";
 
@@ -51,7 +51,7 @@ export function planProjectedPropertyLocations(
     ) {
       continue;
     }
-    const sourcePointer = transparentExpression(
+    const sourcePointer = runtimeExpression(
       source,
       projection.pointerExpression,
     );

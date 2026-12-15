@@ -162,6 +162,21 @@ export function transparentExpression(
   source: TargetSourceProgram,
   expression: Node | undefined,
 ): Node | undefined {
+  let current = runtimeExpression(source, expression);
+  while (
+    current !== undefined &&
+    source.ast.is.IsBinaryExpression(current) &&
+    isNeverFallback(source, current)
+  ) {
+    current = runtimeExpression(source, source.ast.as.AsBinaryExpression(current)?.Left);
+  }
+  return current;
+}
+
+export function runtimeExpression(
+  source: TargetSourceProgram,
+  expression: Node | undefined,
+): Node | undefined {
   let current = expression;
   for (;;) {
     if (current === undefined) {
@@ -185,13 +200,6 @@ export function transparentExpression(
     }
     if (source.ast.is.IsSatisfiesExpression(current)) {
       current = source.ast.as.AsSatisfiesExpression(current)?.Expression;
-      continue;
-    }
-    if (
-      source.ast.is.IsBinaryExpression(current) &&
-      isNeverFallback(source, current)
-    ) {
-      current = source.ast.as.AsBinaryExpression(current)?.Left;
       continue;
     }
     return current;

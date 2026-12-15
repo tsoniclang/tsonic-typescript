@@ -366,6 +366,13 @@ type sentinels carry no runtime state and are excluded explicitly. Nullable
 pointer operands retain their source nil guard; only a checked non-nullable
 left operand permits guard contraction.
 
+Pointer flow follows the left side of `pointer ?? fail()` when the right
+side never returns. This identifies the pointer on success, not permission
+to erase the failure. Immediate projection fusion and projected property
+address fusion consume only operands separated by erased syntax. A guard
+between operations stays at its original evaluation point, including before
+a store's value expression.
+
 ### Scalars
 
 Target-neutral source primitives are required lowering, not an optimization.

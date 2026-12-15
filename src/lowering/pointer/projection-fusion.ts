@@ -2,7 +2,7 @@ import type { Node, PointerOperationFact } from "@tsonic/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { PointerTypedFactLedger } from "./flow-fact-ledger.js";
-import { transparentExpression } from "./flow-syntax.js";
+import { runtimeExpression } from "./flow-syntax.js";
 import { pointerTypeCanBeUndefined } from "./nullability.js";
 import type { PointerPlanningLedger } from "./planning-ledger.js";
 
@@ -53,7 +53,7 @@ export function planPointerProjectionFusions(
     ) {
       continue;
     }
-    const projectionCall = transparentExpression(
+    const projectionCall = runtimeExpression(
       source,
       consumer.pointerExpression,
     );
@@ -104,6 +104,6 @@ function isArrowValue(
   source: TargetSourceProgram,
   expression: Node,
 ): boolean {
-  const value = transparentExpression(source, expression);
+  const value = runtimeExpression(source, expression);
   return value !== undefined && source.ast.is.IsArrowFunction(value);
 }
