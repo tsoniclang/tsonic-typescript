@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import type { StableField } from "../profile.js";
 
 import {
   createCompilerSessionFromFiles,
@@ -100,6 +101,7 @@ export function checkedPointerFixture(
 export function createFixturePointerFlowPlan(
   source: TargetSourceProgram,
   representationTransports?: RepresentationTransportContract,
+  stableFields?: readonly StableField[],
 ): ClosedPointerFlowPlan {
   const program = createTargetProgramIndex(source, {
     bindingWrites: true,
@@ -110,6 +112,7 @@ export function createFixturePointerFlowPlan(
     createProgramGeneratedNames(source, program),
     (sourceFile) => source.documents.forFile(sourceFile).identity,
     representationTransports,
+    stableFields,
   );
 }
 

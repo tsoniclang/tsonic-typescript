@@ -1,7 +1,6 @@
 import type { Node, SourceFile } from "@tsonic/tsts";
 import {
   AsClassDeclaration,
-  AsConstructorDeclaration,
   AsParameterDeclaration,
   AsPropertyDeclaration,
   IsBlock,
@@ -108,13 +107,9 @@ export function directConstructorFields(
   const constructorDeclaration = constructors.length === 1
     ? constructors[0]
     : undefined;
-  const constructor = AsConstructorDeclaration(constructorDeclaration);
-  const body = constructorDeclaration === undefined
-    ? undefined
-    : source.ast.body(constructorDeclaration);
+  if (constructorDeclaration === undefined) return undefined;
+  const body = source.ast.body(constructorDeclaration);
   if (
-    constructorDeclaration === undefined ||
-    constructor === undefined ||
     body === undefined ||
     !IsBlock(body) ||
     source.ast.statements(body).length !== 0
@@ -134,9 +129,9 @@ function replacementFields(
 ): readonly DirectObjectReplacementField[] | undefined {
   const fields: DirectObjectReplacementField[] = [];
   for (const declaration of source.ast.parameters(constructorDeclaration)) {
+    if (declaration === undefined) return undefined;
     const parameter = AsParameterDeclaration(declaration);
     if (
-      declaration === undefined ||
       parameter === undefined ||
       !IsIdentifier(parameter.name) ||
       parameter.Type === undefined ||

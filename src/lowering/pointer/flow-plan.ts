@@ -12,14 +12,14 @@ import {
   type SourceIdentityResolver,
 } from "../occurrence.js";
 import type { TargetProgramIndex } from "../program-index.js";
+import type { StableField } from "../profile.js";
+import { planStableFields } from "./stable-fields.js";
 import type { ProgramGeneratedNames } from "../generated-names.js";
 import {
   canonicalRepresentationTransportContract,
   type RepresentationTransportContract,
 } from "../representation/transport-contract.js";
-import {
-  censusPointerFlows,
-} from "./flow-census.js";
+import { censusPointerFlows } from "./flow-census.js";
 import type { DirectObjectReplacement } from "./direct-object-replacement.js";
 import {
   planDirectReferenceFamilies,
@@ -93,6 +93,7 @@ export interface PointerFlowFallbackEvidence {
 }
 
 export interface ClosedPointerFlowPlan {
+  retainsStableField(call: Node): boolean;
   owns(source: TargetSourceProgram): boolean;
   operationFor(node: Node | undefined): PointerOperationFact | undefined;
   valueRepresentationFor(
@@ -136,6 +137,7 @@ export function createClosedPointerFlowPlan(
   sourceIdentityFor: SourceIdentityResolver,
   representationTransports: RepresentationTransportContract =
     canonicalRepresentationTransportContract(),
+  stableFields: readonly StableField[] = [],
 ): ClosedPointerFlowPlan {
   const ledger = new PointerPlanningLedger();
   const census = censusPointerFlows(
@@ -248,6 +250,11 @@ export function createClosedPointerFlowPlan(
     ledger,
   );
   const representationCounts = countRepresentations(frozenSummaries, ledger);
+  const stableAddresses = planStableFields(
+    source, program, sourceIdentityFor, census, stableFields, ledger,
+    (call) => (pointerValues.directRepresentationFor(call) ?? "location") === "location" &&
+      !projectedPropertyLocations.ownsAddress(call),
+  );
   const sealedFallbackReasons = sealFallbackEvidence(fallbackReasons, ledger);
   const sealedFamilyFallbackReasons = sealFamilyFallbackEvidence(
     source,
@@ -263,6 +270,7 @@ export function createClosedPointerFlowPlan(
   );
   const planningOperations = ledger.snapshot();
   return Object.freeze({
+    retainsStableField: (call: Node) => stableAddresses.has(call),
     owns(candidate: TargetSourceProgram): boolean {
       return candidate === source;
     },

@@ -148,6 +148,7 @@ export function prepareTypeScriptLowering(
         generatedNames,
         identities.forFile,
         representationTransports,
+        profile.stableFields,
       )
     : undefined;
   const pointerProjectionCallables = createPointerProjectionCallablePlan(

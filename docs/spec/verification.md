@@ -1,5 +1,13 @@
 # TypeScript Target Verification
 
+An explicitly certified stable address must match its actual field
+declaration and address document, not another field with the same text,
+a structural peer or a different producer of the very same field address.
+Test unselected, crossed, duplicated, missing, count-drifted and written
+fields, plus an actual object mutation through an alias. Preserve live
+property reads outside the exact contract and fail before publication on
+contradictory evidence.
+
 Fixed-array proof also covers ordinary storage types independently of raw
 codecs: renamed canonical imports, exact element and extent facts, nested
 storage, retained indexed aliasing, readonly length, same-spelled local types

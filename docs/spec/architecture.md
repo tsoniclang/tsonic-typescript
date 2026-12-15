@@ -329,6 +329,25 @@ and the selected field is its own stable data property. An escaping receiver,
 an arbitrary call result, or an unproved nested path requires a live location.
 Apply the same stability decision before scalar and object selection.
 
+An explicitly supplied stable-field contract is narrower: it does not
+erase the pointer or close an open flow. It permits a retained location
+to hold its referent directly, retaining the exact owner and storage key.
+The producer certifies an ordinary object field initialized before any
+address escapes, never replaced through any alias (including structural
+views or writes through pointers). Mutating the referent is permitted.
+The project must invalidate this assumption with its reviewed input. It
+is not a general inference from absence of visible writes.
+
+With closed pointer planning selected, each contract names a source
+declaration document, top-level class, instance field, address document
+and exact count of ordinary address operations there. Both identities
+come from the original checked address fact. A factory and a reflective
+visitor can take addresses of the same field through different parents.
+Only the contracted producer may retain its value. Reject ambiguous or unmatched claims, changed counts,
+known writes, projections, nested locations and registered memory views.
+All other properties retain their usual address policy. The profile
+identity includes the complete ordered contract.
+
 Canonical pointer lowering remains the exact fallback for open, escaping,
 nullable, identity-observed, unsafe, indirect, or unresolved flows. A complete
 closed component may select:

@@ -5,6 +5,32 @@ import type { TargetSelection } from "@tsonic/target-api";
 
 import { readTypeScriptTargetOptions } from "./options.js";
 
+test("stable fields require ordered, qualified declarations and exact positive counts", () => {
+  const read = (stableFields: object, pointerFlows = "closed-direct") =>
+    readTypeScriptTargetOptions({
+      id: "typescript",
+      options: {
+        printer: { executable: "/tools/printer" },
+        optimizations: { pointerFlows, stableFields },
+      },
+    }).optimizations;
+  const field = { document: "index.ts", owner: "Box", field: "item", addressDocument: "factory.ts", addresses: 1 };
+  const profile = read([field]);
+  assert.ok(Object.isFrozen(profile.stableFields[0]));
+  assert.notEqual(profile.identity, read([{ ...field, addresses: 2 }]).identity);
+  assert.notEqual(profile.identity, read([{ ...field, addressDocument: "other.ts" }]).identity);
+  field.addresses++;
+  assert.equal(profile.stableFields[0]?.addresses, 1);
+  for (const invalid of [
+    {}, [field, field], [field, { ...field, owner: "Another" }],
+    [{ ...field, module: "index.ts" }], [{ ...field, document: "" }],
+    [{ ...field, owner: "" }], [{ ...field, field: "" }],
+    [{ ...field, addressDocument: undefined }], [{ ...field, addressDocument: "" }],
+    [{ ...field, addresses: 1.2 }], [{ ...field, addresses: 0 }],
+  ]) assert.throws(() => read(invalid), /stable/i);
+  assert.throws(() => read([field], "location"), /closed-direct/);
+});
+
 test("validates and freezes the canonical printer and optimization profile", () => {
   const inputArguments = ["--mode", "batch"];
   const result = readTypeScriptTargetOptions({
@@ -25,7 +51,8 @@ test("validates and freezes the canonical printer and optimization profile", () 
   assert.equal(result.execution, "unrestricted");
   assert.deepEqual(result.optimizations, {
     identity:
-      "typescript-optimization-v5/pointer=location/scalar=preserve/representations=preserve",
+      "typescript-optimization-v6/pointer=location/scalar=preserve/representations=preserve/stable=[]",
+    stableFields: [],
     pointerFlows: "location",
     scalarProjections: "preserve",
     representationProjections: "preserve",
@@ -63,7 +90,8 @@ test("selects the exact closed three-family profile", () => {
   assert.equal(result.execution, "synchronous");
   assert.deepEqual(result.optimizations, {
     identity:
-      "typescript-optimization-v5/pointer=closed-direct/scalar=closed-direct/representations=closed-direct",
+      "typescript-optimization-v6/pointer=closed-direct/scalar=closed-direct/representations=closed-direct/stable=[]",
+    stableFields: [],
     pointerFlows: "closed-direct",
     scalarProjections: "closed-direct",
     representationProjections: "closed-direct",

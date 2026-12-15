@@ -107,7 +107,7 @@ test("emits deterministic immutable optimization evidence", () => {
     schemaVersion: 31,
     sourceExecution: "unrestricted",
     profileIdentity:
-      "typescript-optimization-v5/pointer=closed-direct/scalar=closed-direct/representations=preserve",
+      "typescript-optimization-v6/pointer=closed-direct/scalar=closed-direct/representations=preserve/stable=[]",
     sourceMembership: ["index.ts", "markers.ts"],
     programIndex: {
       nodeVisits: 82,
