@@ -3,6 +3,7 @@ import type { TargetSelection } from "@tsonic/target-api";
 import {
   canonicalTypeScriptOptimizationProfile,
   createTypeScriptOptimizationProfile,
+  type StableField,
   type TypeScriptOptimizationProfile,
 } from "../lowering/profile.js";
 import type {
@@ -112,10 +113,12 @@ function readOptimizationOptions(value: unknown): TypeScriptOptimizationProfile 
       "pointerFlows",
       "scalarProjections",
       "representationProjections",
+      "stableFields",
     ]),
     "TypeScript target optimizations",
   );
   return createTypeScriptOptimizationProfile({
+    stableFields: readStableFields(value["stableFields"]),
     pointerFlows: readClosedChoice(
       value["pointerFlows"],
       "pointerFlows",
@@ -131,6 +134,23 @@ function readOptimizationOptions(value: unknown): TypeScriptOptimizationProfile 
       "representationProjections",
       "preserve",
     ),
+  });
+}
+
+function readStableFields(value: unknown): readonly StableField[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("Stable fields must be an array");
+  const keys = new Set(["document", "owner", "field", "addressDocument", "addresses"]);
+  return value.map((row: unknown) => {
+    if (!isRecord(row)) throw new Error("Stable field must be an object");
+    rejectUnknownKeys(row, keys, "Stable field");
+    const { document, owner, field, addressDocument, addresses } = row;
+    if (typeof document !== "string" || typeof owner !== "string" ||
+        typeof field !== "string" || typeof addressDocument !== "string" ||
+        typeof addresses !== "number") {
+      throw new Error("Invalid stable field declaration");
+    }
+    return { document, owner, field, addressDocument, addresses };
   });
 }
 

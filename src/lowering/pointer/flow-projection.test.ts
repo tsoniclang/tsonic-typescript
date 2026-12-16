@@ -164,6 +164,30 @@ export function read(source: Pointer<Storage> | undefined): number {
   assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 0);
 });
 
+test("does not erase a throwing guard around an immediate projection", () => {
+  const fixture = checkedPointerFixture(`import type { Pointer } from "./markers.js";
+import { loadPointer, projectPointer, storePointer } from "./markers.js";
+function fail(): never { throw new Error("missing source"); }
+export function read(source: Pointer<number> | undefined): string {
+  return loadPointer((projectPointer<number, string>(
+    source, value => String(value), value => Number(value),
+  ) ?? fail())!);
+}
+export function write(source: Pointer<number> | undefined, next: () => string): void {
+  storePointer(projectPointer<number, string>(
+    source, value => String(value), value => Number(value),
+  ) ?? fail(), next());
+}
+`);
+  const plan = createFixturePointerFlowPlan(fixture.source);
+  const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
+  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "fail"), 2);
+  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "next"), 1);
+  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 2);
+  assert.equal(plan.optimizedProjectionReadCount, 0);
+  assert.equal(plan.optimizedProjectionStoreCount, 0);
+});
+
 test("keeps nullable projected stores canonical to preserve value evaluation", () => {
   const fixture = checkedPointerFixture(`import type { Pointer } from "./markers.js";
 import { projectPointer, storePointer } from "./markers.js";

@@ -242,12 +242,25 @@ checked source and facts
     -> atomic artifact publication
 ```
 
+Eliding a representation call must preserve the checked type as well as the
+runtime value. Compare the actual argument at the start of the substitution
+with the result at its end, for direct identities and both immediate and
+stored factory/projection pairs. A declaration that just returns its parameter
+can still change the type. For example, converting a nominal record to a
+structural row and then to a different nominal record may not substitute the
+first record for the second. Keep the original type boundary if the checker
+does not establish identity. Do not reconstruct it with a cast.
+
 Block-local nil-check contraction may start at an expression statement or the
 first declarator's unconditionally evaluated initializer. The same exact
 first-evaluated-expression proof applies to both. It must not cross an earlier
 declarator, conditional operand, effectful call target/argument, or loop
 initializer. Source binding identity and absence of writes remain mandatory;
-type annotations and generated names never establish dominance.
+type annotations and generated names never establish dominance. Taking a
+binding's address exposes a write even when the lexical name is never
+assigned. A plain pointer load evaluates the pointer first in both direct
+and location forms. Only the checked pointer may be shared, never its
+contents; each reached location read still observes intervening stores.
 An initializer anchor follows its exact finalized declaration, not the enclosing
 statement identity: addressed-local lowering may split that statement. The
 declaration must remain first in exactly one rewritten statement in the selected
@@ -316,6 +329,25 @@ and the selected field is its own stable data property. An escaping receiver,
 an arbitrary call result, or an unproved nested path requires a live location.
 Apply the same stability decision before scalar and object selection.
 
+An explicitly supplied stable-field contract is narrower: it does not
+erase the pointer or close an open flow. It permits a retained location
+to hold its referent directly, retaining the exact owner and storage key.
+The producer certifies an ordinary object field initialized before any
+address escapes, never replaced through any alias (including structural
+views or writes through pointers). Mutating the referent is permitted.
+The project must invalidate this assumption with its reviewed input. It
+is not a general inference from absence of visible writes.
+
+With closed pointer planning selected, each contract names a source
+declaration document, top-level class, instance field, address document
+and exact count of ordinary address operations there. Both identities
+come from the original checked address fact. A factory and a reflective
+visitor can take addresses of the same field through different parents.
+Only the contracted producer may retain its value. Reject ambiguous or unmatched claims, changed counts,
+known writes, projections, nested locations and registered memory views.
+All other properties retain their usual address policy. The profile
+identity includes the complete ordered contract.
+
 Canonical pointer lowering remains the exact fallback for open, escaping,
 nullable, identity-observed, unsafe, indirect, or unresolved flows. A complete
 closed component may select:
@@ -346,12 +378,26 @@ projection. A retained allocation never calls a second constructor that adds
 a redundant identity object, and a source file with no retained allocation
 receives no root-location class.
 
+Direct pointer-key maps require one checked hash and equality pair in
+each of the private entry search, store and deletion methods. Only the
+two lookup methods consume the borrowed search result. Store declares
+its copied entry after the replacement check; delete owns its collision
+index. Lower the whole map to identity-and-key storage only when these
+uses, the storage bindings and the copy operations are resolved together.
+
 The replacement proof rejects inheritance, heritage consumers, decorators,
 accessors, computed or private state, nonempty constructors, omitted mutable
 fields, declaration boundaries, and mutable class bindings. Ambient readonly
 type sentinels carry no runtime state and are excluded explicitly. Nullable
 pointer operands retain their source nil guard; only a checked non-nullable
 left operand permits guard contraction.
+
+Pointer flow follows the left side of `pointer ?? fail()` when the right
+side never returns. This identifies the pointer on success, not permission
+to erase the failure. Immediate projection fusion and projected property
+address fusion consume only operands separated by erased syntax. A guard
+between operations stays at its original evaluation point, including before
+a store's value expression.
 
 ### Scalars
 

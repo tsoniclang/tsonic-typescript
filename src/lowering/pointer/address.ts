@@ -64,12 +64,15 @@ export function lowerAddressOf(
       plan,
       finalNodes,
     );
+    const stable = plan.flowPlan?.retainsStableField(operation.call) === true;
+    if (stable && parentLocation !== undefined) {
+      throw new PointerLoweringError("A stable field cannot have a replaceable parent location");
+    }
     return runtimeCall(
       factory,
       plan.runtimeAlias,
-      parentLocation === undefined
-        ? "propertyLocation"
-        : "nestedPropertyLocation",
+      parentLocation !== undefined ? "nestedPropertyLocation"
+        : stable ? "stablePropertyLocation" : "propertyLocation",
       [],
       [
         parentLocation ?? property.Expression,

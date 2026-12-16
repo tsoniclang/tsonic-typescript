@@ -1,5 +1,13 @@
 # TypeScript Target Verification
 
+An explicitly certified stable address must match its actual field
+declaration and address document, not another field with the same text,
+a structural peer or a different producer of the very same field address.
+Test unselected, crossed, duplicated, missing, count-drifted and written
+fields, plus an actual object mutation through an alias. Preserve live
+property reads outside the exact contract and fail before publication on
+contradictory evidence.
+
 Fixed-array proof also covers ordinary storage types independently of raw
 codecs: renamed canonical imports, exact element and extent facts, nested
 storage, retained indexed aliasing, readonly length, same-spelled local types
@@ -48,12 +56,19 @@ and distinguish aliases from independent allocations through equality,
 hashing, mutation, nesting, and projection. Scalar and representation mutations must cover an
 open consumer, observable nominal identity, missed store, mismatched AST kind,
 duplicate plan consumption, and omitted call-site rewrite.
+Check a structural row between two distinct nominal records, a wider
+result than the actual argument of an endomorphic signature, and immediate
+and stored projections that widen literals. Equal-type substitutions must
+still optimize without weakening any retained boundary.
 
 Direct identity hashing must agree with bound-location and managed-raw hashing,
 return zero for nil, evaluate operands once, and introduce no hash closure.
 Forwarding projection proof must distinguish explicit generic instantiation
 from implicit contextual instantiation, retain transformed type arguments in
 both ordinary and property-fused projections, and strictly check printed output.
+Prove nil-check contraction on a location load, intervening store and re-read.
+Distinguish a write to the pointee from a write through the address of the
+pointer binding itself; the latter must retain its original checks.
 
 Source-primitive proof must cover every runtime base, renamed named type-only
 imports, a same-spelled local alias foil, and exact type/binding consumption.

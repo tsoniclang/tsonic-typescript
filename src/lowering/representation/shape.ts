@@ -108,7 +108,7 @@ export function identityCallArgument(
   if (!bindingProof.stableCallable(selected.declaration)) {
     return { kind: "retained", reason: "unstable-binding" };
   }
-  return { kind: "proved", argument: selected.argument };
+  return projectedResult(source, selected.argument, callNode);
 }
 
 export function projectionCallShape(
@@ -215,7 +215,29 @@ export function representationFactoryArgument(
   ) {
     return { kind: "retained", reason: "observable-construction" };
   }
-  return { kind: "proved", argument: factory.argument };
+  return projectedResult(source, factory.argument, projection.call);
+}
+
+function projectedResult(
+  source: TargetSourceProgram,
+  argument: Node,
+  call: Node,
+): RepresentationShapeResult {
+  return preservesResultType(source, argument, call)
+    ? { kind: "proved", argument }
+    : { kind: "retained", reason: "different-result-type" };
+}
+
+export function preservesResultType(
+  source: TargetSourceProgram,
+  argument: Node,
+  call: Node,
+): boolean {
+  const { types } = source.semantics.forNode(call);
+  const input = types.expressionType(argument);
+  const output = types.expressionType(call);
+  return input !== undefined && output !== undefined &&
+    types.isIdentical(input, output);
 }
 
 interface DirectCallCandidate {

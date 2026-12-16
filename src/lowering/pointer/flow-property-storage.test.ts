@@ -10,9 +10,73 @@ import {
   checkedPointerFixture,
   countCallsNamed,
   createFixturePointerFlowPlan,
+  sourceFileNamed,
   visit,
 } from "./pointer.test-support.js";
 import { lowerPointers } from "./transform.js";
+
+test("retention selects the certified producer, not every use of its field", () => {
+  const { source, sourceFile } = checkedPointerFixture(`
+import { addressOf } from "./markers.js";
+import { Owner } from "./owner.js";
+export function make() {
+  const owner = new Owner();
+  return addressOf(owner.item);
+}`, {
+    "/src/owner.ts": `
+import { addressOf } from "./markers.js";
+export class Item { count = 0; }
+export class Owner { item = new Item(); }
+export function view(owner: Owner) { return addressOf(owner.item); }`,
+  });
+  const peer = sourceFileNamed(source, "/src/owner.ts");
+  const field = {
+    document: source.documents.forFile(peer).identity,
+    owner: "Owner",
+    field: "item",
+    addressDocument: source.documents.forFile(sourceFile).identity,
+    addresses: 1,
+  };
+  const plan = createFixturePointerFlowPlan(source, undefined, [field]);
+  const creator = lowerPointers(source, sourceFile, plan).sourceFile;
+  const visitor = lowerPointers(source, peer, plan).sourceFile;
+  assert.equal(countCallsNamed(source, creator, "stablePropertyLocation"), 1);
+  assert.equal(countCallsNamed(source, visitor, "nestedPropertyLocation"), 1);
+  assert.equal(countCallsNamed(source, visitor, "stablePropertyLocation"), 0);
+});
+
+test("certified retained fields keep identity and reject write or declaration drift", () => {
+  const configured = (mutation = "", owner = "Owner", addresses = 1, mutable = false) => {
+    const fixture = checkedPointerFixture(`import type { Pointer } from "./markers.js";
+import { addressOf, loadPointer, storePointer } from "./markers.js";
+class Item { count = 1; }
+class Owner { item = new Item(); }
+class Other { item = new Item(); }
+export function read(first: Owner, second: Other): number {
+  ${mutable ? "let" : "const"} left = first;
+  const right = second;
+  const pointer: Pointer<Item> = addressOf(left.item);
+  const peer: Pointer<Item> = addressOf(right.item);
+  left.item.count++;
+  ${mutation}
+  return loadPointer(pointer).count + loadPointer(peer).count;
+}`);
+    const document = fixture.source.documents.forFile(fixture.sourceFile).identity;
+    const plan = createFixturePointerFlowPlan(fixture.source, undefined, [
+      { document, owner, field: "item", addressDocument: document, addresses },
+    ]);
+    const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
+    return (name: string) => countCallsNamed(fixture.source, lowered.sourceFile, name);
+  };
+  const calls = configured();
+  assert.equal(calls("stablePropertyLocation"), 1);
+  assert.equal(calls("propertyLocation"), 1);
+  assert.throws(() => configured("left.item = new Item();"), /writ/);
+  assert.throws(() => configured("storePointer(pointer, new Item());"), /store/);
+  assert.throws(() => configured("", "Owner", 2), /expected 2/);
+  assert.throws(() => configured("", "Missing"), /expected 1/);
+  assert.throws(() => configured("", "Owner", 1, true), /replaceable parent/);
+});
 
 test("uses a direct object for stable addressed property storage", () => {
   const fixture = checkedPointerFixture(`import type { Pointer } from "./markers.js";
