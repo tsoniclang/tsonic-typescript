@@ -244,7 +244,12 @@ checked source and facts
 
 With closed-direct representation selected, a project may certify stable
 static calls. Each claim names a document, a top-level class in it and
-the exact number of eligible calls across the checked project. The project must establish for
+the exact number of eligible calls across the checked project. The
+pointer plan owns the calls turned into converter references. The
+representation plan owns eliminated calls, including both sides of an
+inverse pair and stored constructions. Their retained callee evaluations
+are not invocations and must not create static bindings. The project
+must establish for
 its complete input that the class and its static methods are immutable,
 including through aliases, dynamic code and external consumers. No such
 assumption is made from ordinary TypeScript method syntax. A known binding

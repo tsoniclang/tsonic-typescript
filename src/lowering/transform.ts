@@ -142,9 +142,6 @@ export function prepareTypeScriptLowering(
     });
   }
   const generatedNames = createProgramGeneratedNames(source, program);
-  const staticCalls = planStaticCalls(
-    source, program, generatedNames, identities.forFile, profile.stableStaticCalls,
-  );
   const sourcePrimitivePlan = createSourcePrimitiveLoweringPlan(source, program);
   const pointerFlowPlan = profile.pointerFlows === "closed-direct"
     ? createClosedPointerFlowPlan(
@@ -173,6 +170,10 @@ export function prepareTypeScriptLowering(
     program,
     profile.representationProjections,
     identities.forFile,
+  );
+  const staticCalls = planStaticCalls(
+    source, program, generatedNames, identities.forFile, profile.stableStaticCalls,
+    call => pointerProjectionCallables.eliminatesInvocation(call) || representationPlan.eliminatesInvocation(call),
   );
   const nilCheckPlan = createDominatingNilCheckPlan(
     source,

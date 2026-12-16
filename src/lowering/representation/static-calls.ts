@@ -52,6 +52,7 @@ export function planStaticCalls(
   names: ProgramGeneratedNames,
   identityFor: SourceIdentityResolver,
   claims: readonly StableStaticCalls[],
+  eliminatesInvocation: (call: Node) => boolean,
 ): ReadonlyMap<SourceFile, TargetAstRewrite> {
   const plans = new Map<SourceFile, TargetAstRewrite>();
   if (claims.length === 0) return plans;
@@ -101,7 +102,7 @@ export function planStaticCalls(
     const parent = source.ast.parent(method);
     if (parent === undefined) continue;
     const owner = owners.get(parent);
-    if (owner === undefined) continue;
+    if (owner === undefined || eliminatesInvocation(node)) continue;
     const semantics = source.semantics.forNode(node);
     const selected = semantics.operations.call(node);
     if (selected?.outcome !== "applicable" || selected.sourceSelectedSignatureKind !== "resolved" ||

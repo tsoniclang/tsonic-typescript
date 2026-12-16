@@ -152,6 +152,42 @@ export class Box {
   assert.equal(propertyText(fixture, arguments_[2]), "ImportedBox.to");
 });
 
+test("forwarded converters remain method values rather than static invocations", () => {
+  const fixture = checkedPointerFixture(exactProjection.replace(
+    "class Box {",
+    "class Box { static next(value: number): number { return value + 1; }",
+  ) + "\nexport const next = Box.next(1);");
+  const { source } = fixture;
+  const document = source.documents.forFile(fixture.sourceFile).identity;
+  const prepare = (calls: number) => prepareTypeScriptLowering(
+    source, source.navigation.sourceFiles, {
+      pointerFlows: "closed-direct",
+      scalarProjections: "preserve",
+      representationProjections: "closed-direct",
+      stableStaticCalls: [{ document, owner: "Box", calls }],
+    }, file => source.documents.forFile(file).identity,
+  );
+  const prepared = prepare(1);
+  assert.equal(prepared.kind, "ready");
+  if (prepared.kind !== "ready") return;
+  assert.equal(prepared.transaction.evidence.pointer.projectionCallables.optimizedCount, 2);
+  const references: string[] = [];
+  for (const file of source.navigation.sourceFiles) {
+    const result = prepared.transaction.lower(file);
+    if (file !== fixture.sourceFile) continue;
+    visit(source, result.sourceFile, node => {
+      if (source.ast.is.IsPropertyAccessExpression(node)) {
+        const access = source.ast.as.AsPropertyAccessExpression(node);
+        if (access?.Expression !== undefined && source.ast.is.IsIdentifier(access.Expression) &&
+            source.ast.text(access.Expression) === "Box") references.push(source.ast.text(access.name));
+      }
+    });
+  }
+  prepared.transaction.finish();
+  assert.deepEqual(references.sort(), ["from", "next", "to"]);
+  assert.throws(() => prepare(3), /expected 3, found 1/);
+});
+
 test("accounts for exact forwarding decisions in immutable evidence", () => {
   const fixture = checkedPointerFixture(exactProjection);
   const prepared = prepareTypeScriptLowering(

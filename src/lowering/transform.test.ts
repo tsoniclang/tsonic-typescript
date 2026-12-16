@@ -239,6 +239,83 @@ export const local = Table.own();`,
   assert.throws(() => prepare(2), /expected 2, found 5/);
 });
 
+test("project bindings count only calls that survive representation projection", () => {
+  const fixture = checkedPointerFixture(`
+import { Actions } from "./operations.js";
+export function run(value: number): number {
+  return Actions.id(Actions.increment(value));
+}
+`, { "/src/operations.ts": `
+export class Actions {
+  static id(value: number): number { return value; }
+  static increment(value: number): number { return value + 1; }
+}
+` });
+  const { source } = fixture;
+  const files = [...source.navigation.sourceFiles];
+  const prepare = (calls: number) => prepareTypeScriptLowering(source, files, {
+    ...canonicalTypeScriptOptimizationProfile(),
+    representationProjections: "closed-direct",
+    stableStaticCalls: [{ document: "/src/operations.ts", owner: "Actions", calls }],
+  }, sourceIdentity(fixture));
+  const transaction = requireTransaction(prepare(1));
+  const targets: string[] = [];
+  for (const file of files) {
+    const result = transaction.lower(file);
+    visit(source, result.sourceFile, node => {
+      if (source.ast.is.IsCallExpression(node)) {
+        targets.push(source.ast.text(source.ast.as.AsCallExpression(node)?.Expression));
+      }
+      if (source.ast.is.IsVariableDeclaration(node)) targets.push(source.ast.text(source.ast.name(node)));
+    });
+    encodeTargetSourceFileForPrinting(result.sourceFile);
+  }
+  transaction.finish();
+  assert.deepEqual(targets, ["$Actions$increment", "$Actions$increment"]);
+  assert.throws(() => prepare(2), /expected 2, found 1/);
+});
+
+test("inverse and stored constructors retain their evaluations without borrowing method bindings", () => {
+  const fixture = checkedPointerFixture(`
+class Box<T> {
+  constructor(private readonly storage: T) {}
+  static from<T>(storage: T): Box<T> { return new Box(storage); }
+  static to<T>(box: Box<T>): T { return box.storage; }
+  static increment(value: number): number { return value + 1; }
+}
+function input(): number { return 19; }
+const stored = Box.from(input());
+export const first = Box.to(stored);
+export const second = Box.to(Box.from(Box.increment(input())));
+`);
+  const { source } = fixture;
+  const files = [...source.navigation.sourceFiles];
+  const transaction = requireTransaction(prepareTypeScriptLowering(source, files, {
+    ...canonicalTypeScriptOptimizationProfile(),
+    representationProjections: "closed-direct",
+    stableStaticCalls: [{ document: "/src/index.ts", owner: "Box", calls: 1 }],
+  }, sourceIdentity(fixture)));
+  const evaluations: string[] = [];
+  const bindings: string[] = [];
+  for (const file of files) {
+    const result = transaction.lower(file);
+    if (file !== fixture.sourceFile) continue;
+    visit(source, result.sourceFile, node => {
+      if (source.ast.is.IsPropertyAccessExpression(node)) {
+        evaluations.push(source.ast.text(source.ast.as.AsPropertyAccessExpression(node)?.name));
+      }
+      if (source.ast.is.IsCallExpression(node)) {
+        const target = source.ast.as.AsCallExpression(node)?.Expression;
+        if (target !== undefined && source.ast.is.IsIdentifier(target)) bindings.push(source.ast.text(target));
+      }
+    });
+    encodeTargetSourceFileForPrinting(result.sourceFile);
+  }
+  transaction.finish();
+  assert.deepEqual(evaluations.sort(), ["from", "from", "increment", "storage", "to", "to"]);
+  assert.deepEqual(bindings, ["input", "$Box$increment", "input"]);
+});
+
 test("new live static bindings cannot become visible through namespace or wildcard consumers", () => {
   for (const observe of [
     'import * as namespace from "./table.js"; export const retained = namespace;',

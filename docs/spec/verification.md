@@ -73,6 +73,9 @@ For project calls, verify direct and aliased imports, named re-exports,
 repeated calls and collisions in separate modules. Keep unused methods
 out of the transport, verify method identity and unchanged dependency
 order and reject observed namespaces and stale local-only counts.
+Combine project binding with pointer forwarding, identity, direct inverse and stored
+projection. Count only surviving invocations and retain evaluation of
+the original projected callees without adding method bindings.
 
 Forwarding projection proof must distinguish explicit generic instantiation
 from implicit contextual instantiation, retain transformed type arguments in

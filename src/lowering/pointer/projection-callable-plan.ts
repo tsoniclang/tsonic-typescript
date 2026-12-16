@@ -39,6 +39,7 @@ export interface PointerProjectionCallablePlan {
     ProjectionCallableRetentionReason
   >[];
   owns(candidate: TargetSourceProgram): boolean;
+  eliminatesInvocation(call: Node): boolean;
   targetsFor(call: Node): ProjectionCallableTargets | undefined;
 }
 
@@ -56,7 +57,7 @@ export function createPointerProjectionCallablePlan(
   );
   const selected = new Map<Node, ProjectionCallableTargets>();
   let candidateCount = 0;
-  let optimizedCount = 0;
+  const forwarded = new Set<Node>();
   for (const call of program.nodesOfKind(KindCallExpression)) {
     const operation = source.sourceFacts.getFact(call, pointerOperationFactKey);
     if (operation?.operation !== "project-pointer") {
@@ -73,7 +74,7 @@ export function createPointerProjectionCallablePlan(
   }
   const fallbackReasons = retentions.seal();
   if (
-    optimizedCount + retentions.count !== candidateCount ||
+    forwarded.size + retentions.count !== candidateCount ||
     fallbackReasons.reduce((sum, row) => sum + row.count, 0) !== retentions.count
   ) {
     throw new Error("pointer projection-callable decisions are incoherent");
@@ -81,11 +82,14 @@ export function createPointerProjectionCallablePlan(
   return Object.freeze({
     profile,
     candidateCount,
-    optimizedCount,
+    optimizedCount: forwarded.size,
     retainedCount: retentions.count,
     fallbackReasons,
     owns(candidate: TargetSourceProgram): boolean {
       return candidate === source;
+    },
+    eliminatesInvocation(call: Node): boolean {
+      return forwarded.has(call);
     },
     targetsFor(call: Node): ProjectionCallableTargets | undefined {
       return selected.get(call);
@@ -106,7 +110,7 @@ export function createPointerProjectionCallablePlan(
       retentions.record(shape.reason, expression);
       return undefined;
     }
-    optimizedCount += 1;
+    forwarded.add(shape.call);
     return shape.call;
   }
 }
