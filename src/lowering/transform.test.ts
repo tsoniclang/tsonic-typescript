@@ -116,6 +116,95 @@ test("requires one exact complete source membership", () => {
   );
 });
 
+test("direct static calls share the exact selected method, never its spelling", () => {
+  const fixture = checkedPointerFixture(`
+export class Table {
+  constructor(readonly initial: number) {}
+  static id<T>(value: T): T { return value; }
+  static again($Table$id: number): number { return Table.id($Table$id); }
+  static current(): typeof Table { return this; }
+}
+export const retained = Table.id;
+export const first = Table.id<number>(21);
+export const receiver = Table.current();
+export function local(Table: { id(value: number): number }): number {
+  return Table.id(19);
+}`);
+  const files = [...fixture.source.navigation.sourceFiles];
+  const transaction = requireTransaction(prepareTypeScriptLowering(
+    fixture.source, files, {
+      ...canonicalTypeScriptOptimizationProfile(),
+      representationProjections: "closed-direct",
+      stableStaticCalls: [{ document: "/src/index.ts", owner: "Table", calls: 2 }],
+    }, sourceIdentity(fixture),
+  ));
+  const { source } = fixture;
+  const names: string[] = [];
+  const reads: string[] = [];
+  let explicit = 0;
+  for (const file of files) {
+    const result = transaction.lower(file);
+    if (file !== fixture.sourceFile) continue;
+    visit(source, result.sourceFile, node => {
+      if (source.ast.is.IsVariableDeclaration(node)) {
+        const initializer = source.ast.as.AsVariableDeclaration(node)?.Initializer;
+        if (initializer !== undefined && source.ast.is.IsPropertyAccessExpression(initializer)) {
+          const property = source.ast.as.AsPropertyAccessExpression(initializer);
+          assert.equal(source.ast.text(property?.Expression), "Table");
+          assert.equal(source.ast.text(property?.name), "id");
+          reads.push(source.ast.text(source.ast.name(node)));
+        }
+      }
+      if (!source.ast.is.IsCallExpression(node)) return;
+      const call = source.ast.as.AsCallExpression(node);
+      const target = call?.Expression;
+      explicit += call?.TypeArguments?.Nodes.length ?? 0;
+      if (target === undefined) return;
+      const name = source.ast.is.IsPropertyAccessExpression(target)
+        ? source.ast.as.AsPropertyAccessExpression(target)?.name
+        : target;
+      names.push(source.ast.text(name));
+    });
+    encodeTargetSourceFileForPrinting(result.sourceFile);
+  }
+  transaction.finish();
+  assert.equal(names.length, 4);
+  assert.equal(names[0], names[1]);
+  assert.equal(names[0], "$Table$id2");
+  assert.deepEqual(reads, ["$Table$id2", "retained"]);
+  assert.equal(explicit, 1);
+  assert.deepEqual(names.slice(2), ["current", "id"]);
+});
+
+test("a static binding cannot be selected by nearby syntax or an outdated call count", () => {
+  const fixture = checkedPointerFixture(`
+class Table {
+  static id(value: number): number { return value; }
+  static self(): () => typeof Table { return () => this; }
+  static typed(this: typeof Table): number { return 3; }
+  private static hidden(): number { return 7; }
+  static visible(): number { return Table.hidden(); }
+}
+class Mutable { static id(value: number): number { return value; } }
+class Early { static id(): number { return 1; } static value = Early.id(); }
+Mutable.id = value => value + 1;
+export const aliases = [Table.id, Table.self(), Table.typed(), Mutable.id(1), Early.id()];
+export const direct = Table.id(37);
+`);
+  const files = [...fixture.source.navigation.sourceFiles];
+  const prepare = (owner: string, calls: number, document = "/src/index.ts") =>
+    prepareTypeScriptLowering(fixture.source, files, {
+      ...canonicalTypeScriptOptimizationProfile(),
+      representationProjections: "closed-direct",
+      stableStaticCalls: [{ document, owner, calls }],
+    }, sourceIdentity(fixture));
+  assert.throws(() => prepare("Table", 1, "other.ts"), /Missing stable static document/);
+  assert.throws(() => prepare("Other", 1), /Missing or ambiguous/);
+  assert.throws(() => prepare("Table", 2), /expected 2, found 1/);
+  assert.throws(() => prepare("Mutable", 1), /Unstable static owner/);
+  assert.throws(() => prepare("Early", 1), /Unstable static owner/);
+});
+
 test("seals one lowering transaction after exact consumption", () => {
   const fixture = checkedPointerFixture(composedSource);
   const files = [...fixture.source.navigation.sourceFiles];

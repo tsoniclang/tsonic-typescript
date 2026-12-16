@@ -128,7 +128,7 @@ function classReferenceUsesAreClosed(
   );
 }
 
-function staticMemberObservesClassReceiver(
+export function staticMemberObservesClassReceiver(
   source: TargetSourceProgram,
   member: Node,
 ): boolean {
@@ -152,7 +152,7 @@ function staticMemberObservesClassReceiver(
   return observed;
 }
 
-function staticPropertyHasInitializer(
+export function staticPropertyHasInitializer(
   source: TargetSourceProgram,
   member: Node,
 ): boolean {
@@ -227,7 +227,7 @@ function isModuleForwardingReference(
     );
 }
 
-function hasDecorator(source: TargetSourceProgram, node: Node): boolean {
+export function hasDecorator(source: TargetSourceProgram, node: Node): boolean {
   return source.ast.modifiers(node).some((modifier) =>
     source.ast.is.IsDecorator(modifier)
   );

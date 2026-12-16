@@ -63,6 +63,13 @@ still optimize without weakening any retained boundary.
 
 Direct identity hashing must agree with bound-location and managed-raw hashing,
 return zero for nil, evaluate operands once, and introduce no hash closure.
+Stable static calls must distinguish a class from a shadowing parameter,
+retain receiver-dependent and private calls and first-class references,
+and reuse a single collision-free binding for repeated and generic calls.
+Reject writes, early static initialization, stale counts and crossed
+documents. Check the printed program against the original behavior and
+measure cold execution, including the cost of creating the bindings.
+
 Forwarding projection proof must distinguish explicit generic instantiation
 from implicit contextual instantiation, retain transformed type arguments in
 both ordinary and property-fused projections, and strictly check printed output.
