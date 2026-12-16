@@ -55,20 +55,29 @@ export function closedConstBinding(
   program: TargetProgramIndex,
   binding: Node,
 ): boolean {
+  const statement = unwrittenConstStatement(source, program, binding);
+  return statement !== undefined &&
+    !source.ast.hasModifierKind(statement, "export") &&
+    !source.ast.hasModifierKind(statement, "default");
+}
+
+export function unwrittenConstStatement(
+  source: TargetSourceProgram,
+  program: TargetProgramIndex,
+  binding: Node,
+): Node | undefined {
   if (program.bindingWritesFor(binding).length !== 0) {
-    return false;
+    return undefined;
   }
   const listNode = source.ast.parent(binding);
   if (!IsVariableDeclarationList(listNode)) {
-    return false;
+    return undefined;
   }
   const list = AsVariableDeclarationList(listNode);
   const statement = source.ast.parent(listNode);
   return list !== undefined &&
     (list.Flags & NodeFlagsConst) !== 0 &&
-    IsVariableStatement(statement) &&
-    !source.ast.hasModifierKind(statement, "export") &&
-    !source.ast.hasModifierKind(statement, "default");
+    IsVariableStatement(statement) ? statement : undefined;
 }
 
 export function createTargetProgramIndex(

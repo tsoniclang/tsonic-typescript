@@ -1,9 +1,14 @@
 import type { Node } from "@tsonic/tsts";
+import {
+  AsPropertySignatureDeclaration,
+  IsPropertySignatureDeclaration,
+  IsTypeLiteralNode,
+} from "@tsonic/tsts/target-ast";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { SourceIdentityResolver } from "../occurrence.js";
 import { stableFieldKey, type StableField } from "../profile.js";
-import type { TargetProgramIndex } from "../program-index.js";
+import { unwrittenConstStatement, type TargetProgramIndex } from "../program-index.js";
 import { PointerLoweringError } from "./diagnostic.js";
 import type { PointerFlowCensusResult } from "./flow-census.js";
 import type { PointerPlanningLedger } from "./planning-ledger.js";
@@ -12,6 +17,29 @@ interface FieldSelection {
   readonly expected: number;
   declaration?: Node;
   count: number;
+}
+
+function fieldOwner(
+  source: TargetSourceProgram,
+  program: TargetProgramIndex,
+  field: Node,
+): Node | undefined {
+  const owner = source.ast.parent(field);
+  if (owner === undefined) return undefined;
+  if (source.ast.is.IsPropertyDeclaration(field)) {
+    return source.ast.is.IsClassDeclaration(owner) &&
+      source.ast.is.IsSourceFile(source.ast.parent(owner)) ? owner : undefined;
+  }
+  if (!IsPropertySignatureDeclaration(field) || !IsTypeLiteralNode(owner)) return undefined;
+  const signature = AsPropertySignatureDeclaration(field);
+  const binding = source.ast.parent(owner);
+  if (signature?.Type === undefined || signature.PostfixToken !== undefined ||
+      binding === undefined || !source.ast.is.IsVariableDeclaration(binding)) return undefined;
+  const record = source.ast.as.AsVariableDeclaration(binding);
+  if (record?.Type !== owner || record.Initializer === undefined) return undefined;
+  const statement = unwrittenConstStatement(source, program, binding);
+  return statement !== undefined && source.ast.is.IsSourceFile(source.ast.parent(statement))
+    ? binding : undefined;
 }
 
 export function planStableFields(
@@ -38,11 +66,9 @@ export function planStableFields(
     if (!source.ast.is.IsPropertyAccessExpression(storage)) continue;
     const name = source.ast.as.AsPropertyAccessExpression(storage)?.name;
     const member = source.navigation.sourceReferenceFor(name)?.declaration;
-    if (member === undefined || !source.ast.is.IsPropertyDeclaration(member)) continue;
-    const owner = source.ast.parent(member);
-    if (owner === undefined || !source.ast.is.IsClassDeclaration(owner)) continue;
-    const parent = source.ast.parent(owner);
-    if (parent === undefined || !source.ast.is.IsSourceFile(parent)) continue;
+    if (member === undefined) continue;
+    const owner = fieldOwner(source, program, member);
+    if (owner === undefined) continue;
     const fieldName = source.ast.name(member);
     const ownerName = source.ast.name(owner);
     if (fieldName === undefined || ownerName === undefined ||

@@ -359,9 +359,14 @@ The project must invalidate this assumption with its reviewed input. It
 is not a general inference from absence of visible writes.
 
 With closed pointer planning selected, each contract names a source
-declaration document, top-level class, instance field, address document
-and exact count of ordinary address operations there. Both identities
-come from the original checked address fact. A factory and a reflective
+declaration document, top-level owner, field, address document and exact
+count of ordinary address operations there. Both identities come from
+the original checked address fact. The field is either a class instance
+property or a required property signature in the explicit record type of
+an initialized, unwritten top-level constant. In the latter case the
+constant names the declaring record, not the addressed instance. An
+inferred shape, a shared interface, a nested annotation or an optional
+property cannot establish that ownership. A factory and a reflective
 visitor can take addresses of the same field through different parents.
 Only the contracted producer may retain its value. Reject ambiguous or unmatched claims, changed counts,
 known writes, projections, nested locations and registered memory views.

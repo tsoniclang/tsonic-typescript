@@ -98,6 +98,12 @@ one unstable component remains canonical while one stable addressed component
 uses the replacement. Suppressing the stable component because of its sibling,
 or optimizing the unstable sibling, must fail at the focused planner gate.
 
+For a certified storage field, take addresses through two structurally
+identical record types in a different document. Only the named field may
+retain its referent. Exercise direct field and indirect pointer writes and
+reject a mutable, uninitialized, inferred or interface-based owner and
+an optional field even when the address producer has narrowed it.
+
 Install a directly imported function on a static readonly field and call it
 through a second pointer after replacing the pointee. Check the generated
 reader and owner together. A mutable binding, initializer call, class static
