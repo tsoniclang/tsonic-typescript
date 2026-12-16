@@ -311,6 +311,7 @@ function rewriteNode(
       original,
       updated,
       pointerKeyMapRewrite,
+      plan.runtimeAlias,
       finalNodes,
       consumed.pointerKeyMaps,
     );

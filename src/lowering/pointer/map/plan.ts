@@ -25,10 +25,6 @@ import {
 } from "@tsonic/tsts/target-ast";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
-import type {
-  GeneratedBindingName,
-  ProgramGeneratedNames,
-} from "../../generated-names.js";
 import type { PointerTypedFactLedger } from "../flow-fact-ledger.js";
 import type { PointerFlowRepresentation } from "../flow-representation.js";
 import type { PointerPlanningLedger } from "../planning-ledger.js";
@@ -42,7 +38,6 @@ import {
 export interface CanonicalPointerKeyMapPlan {
   readonly classDeclaration: Node;
   readonly sourceFile: SourceFile;
-  readonly helperName: GeneratedBindingName;
   readonly constructorDeclaration: Node;
   readonly storageParameter: Node;
   readonly storageConstruction: Node;
@@ -90,13 +85,11 @@ const noPlans = Object.freeze([]) as readonly CanonicalPointerKeyMapPlan[];
 export function planCanonicalPointerKeyMaps(
   source: TargetSourceProgram,
   facts: PointerTypedFactLedger,
-  generatedNames: ProgramGeneratedNames,
   representationFor: (node: Node | undefined) => PointerFlowRepresentation,
   ledger: PointerPlanningLedger,
 ): CanonicalPointerKeyMapPlans {
   const candidates = new Map<Node, CandidateOperations>();
   const rejectedClasses = new Set<Node>();
-  const helperNames = new Map<SourceFile, GeneratedBindingName>();
   for (const entry of facts.operationEntries) {
     ledger.record("representation");
     const operation = entry.fact;
@@ -149,8 +142,6 @@ export function planCanonicalPointerKeyMaps(
     ledger.record("representation");
     const plan = completeMapPlan(
       source,
-      generatedNames,
-      helperNames,
       classDeclaration,
       candidate,
     );
@@ -214,8 +205,6 @@ export function planCanonicalPointerKeyMaps(
 
 function completeMapPlan(
   source: TargetSourceProgram,
-  generatedNames: ProgramGeneratedNames,
-  helperNames: Map<SourceFile, GeneratedBindingName>,
   classDeclaration: Node,
   candidate: CandidateOperations,
 ): CanonicalPointerKeyMapPlan | undefined {
@@ -316,15 +305,9 @@ function completeMapPlan(
   if (directEntries === undefined) {
     return undefined;
   }
-  let helperName = helperNames.get(sourceFile);
-  if (helperName === undefined) {
-    helperName = generatedNames.forFile(sourceFile).reserve("$PointerMapStorage");
-    helperNames.set(sourceFile, helperName);
-  }
   return Object.freeze({
     classDeclaration,
     sourceFile,
-    helperName,
     constructorDeclaration,
     storageParameter,
     storageConstruction,

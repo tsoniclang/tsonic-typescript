@@ -22,7 +22,7 @@ import type { NodeFactory } from "@tsonic/tsts/target-ast";
 import type { FinalNodeLookup } from "../../final-nodes.js";
 import { PointerLoweringError } from "../diagnostic.js";
 import type { DirectEntryMethodPlan, DirectEntryMethodRole } from "./direct-entry-plan.js";
-import { canonicalPointerMapEntryType } from "./storage-members-ast.js";
+import { canonicalPointerMapEntryType } from "./storage-ast.js";
 import {
   assignment,
   block,
@@ -32,7 +32,6 @@ import {
   identifier,
   isUndefined,
   numeric,
-  objectLiteral,
   property,
   required,
   thisProperty,
@@ -219,10 +218,8 @@ function storeStatements(
             factory,
             call(factory, storage(), "insert", [
               key(),
-              objectLiteral(factory, [
-                ["key", copyKey(factory, key(), plan)],
-                ["value", copyValue(factory, value(), plan)],
-              ]),
+              copyKey(factory, key(), plan),
+              copyValue(factory, value(), plan),
             ]),
           ),
           expressionStatement(

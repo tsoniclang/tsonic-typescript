@@ -3,8 +3,12 @@ import { test } from "node:test";
 
 import type { Node } from "@tsonic/tsts";
 import {
+  AsNewExpression,
+  AsPropertyAccessExpression,
   IsClassDeclaration,
   IsMethodDeclaration,
+  IsNewExpression,
+  IsPropertyAccessExpression,
 } from "@tsonic/tsts/target-ast";
 
 import {
@@ -27,8 +31,9 @@ test("contracts exact canonical pointer-key map storage", () => {
     classNames(fixture.source, lowered.sourceFile).filter((name) =>
       name.startsWith("$PointerMapStorage")
     ),
-    ["$PointerMapStorage"],
+    [],
   );
+  assertRuntimeIndex(fixture.source, lowered.sourceFile, lowered.runtimeAlias);
   const pointerMap = classNamed(fixture.source, lowered.sourceFile, "PointerMap");
   assert.ok(pointerMap !== undefined);
   assert.equal(methodNames(fixture.source, pointerMap).includes("find"), false);
@@ -140,10 +145,10 @@ test("rejects a class with duplicate exact hash owners", () => {
   );
 });
 
-test("reserves the module helper against every authored binding", () => {
+test("selects the runtime index without capturing authored storage or namespace bindings", () => {
   const source = pointerMapSource().replace(
     "abstract class MapValue",
-    "class $PointerMapStorage {}\nabstract class MapValue",
+    "class $PointerMapStorage {}\nclass tsonicTypeScriptRuntime {}\nabstract class MapValue",
   );
   const fixture = checkedPointerFixture(source);
   const plan = createFixturePointerFlowPlan(fixture.source);
@@ -154,8 +159,10 @@ test("reserves the module helper against every authored binding", () => {
     classNames(fixture.source, lowered.sourceFile).filter((name) =>
       name.startsWith("$PointerMapStorage")
     ).sort(),
-    ["$PointerMapStorage", "$PointerMapStorage2"],
+    ["$PointerMapStorage"],
   );
+  assert.notEqual(lowered.runtimeAlias, "tsonicTypeScriptRuntime");
+  assertRuntimeIndex(fixture.source, lowered.sourceFile, lowered.runtimeAlias);
 });
 
 test("accepts the checked no-argument construction with omitted parentheses", () => {
@@ -171,6 +178,26 @@ test("accepts the checked no-argument construction with omitted parentheses", ()
     lowerPointers(fixture.source, fixture.sourceFile, plan)
   );
 });
+
+function assertRuntimeIndex(
+  source: ReturnType<typeof checkedPointerFixture>["source"],
+  root: Node,
+  runtimeAlias: string | undefined,
+): void {
+  assert.ok(runtimeAlias !== undefined);
+  let indexes = 0;
+  visit(source, root, (node) => {
+    const expression = IsNewExpression(node) ? AsNewExpression(node) : undefined;
+    const target = expression?.Expression;
+    if (target === undefined || !IsPropertyAccessExpression(target)) return;
+    const access = AsPropertyAccessExpression(target);
+    if (access === undefined || source.ast.text(source.ast.name(target)) !== "LocationMap") return;
+    assert.equal(source.ast.text(access.Expression), runtimeAlias);
+    assert.equal(expression?.TypeArguments?.Nodes.length, 2);
+    indexes++;
+  });
+  assert.equal(indexes, 1);
+}
 
 function classNames(
   source: ReturnType<typeof checkedPointerFixture>["source"],

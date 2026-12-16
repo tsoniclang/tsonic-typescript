@@ -414,6 +414,12 @@ two lookup methods consume the borrowed search result. Store declares
 its copied entry after the replacement check; delete owns its collision
 index. Lower the whole map to identity-and-key storage only when these
 uses, the storage bindings and the copy operations are resolved together.
+The selected map uses the runtime LocationMap. Index the first address of
+an identity directly in insertion order. Only a second distinct field of
+that identity needs an additional slot. A field retains its position when
+the first is removed. A new insertion always appends. The target retains
+copy operations and nil behavior; the runtime indexes the original address
+and never reads its pointee or infers the address from the stored copy.
 
 The replacement proof rejects inheritance, heritage consumers, decorators,
 accessors, computed or private state, nonempty constructors, omitted mutable

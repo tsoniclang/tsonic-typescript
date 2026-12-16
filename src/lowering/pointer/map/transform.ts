@@ -1,30 +1,27 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node } from "@tsonic/tsts";
 import {
   AsArrayTypeNode,
   AsConstructorDeclaration,
   AsNewExpression,
   AsParameterDeclaration,
-  AsSourceFile,
   AsTupleTypeNode,
   AsTypeReferenceNode,
   AsUnionTypeNode,
-  IsImportDeclaration,
   KindUndefinedKeyword,
   NodeFactory_NewNodeList,
   NodeFactory_UpdateConstructorDeclaration,
   NodeFactory_UpdateParameterDeclaration,
-  NodeFactory_UpdateSourceFile,
 } from "@tsonic/tsts/target-ast";
 import type { NodeFactory } from "@tsonic/tsts/target-ast";
 
 import type { FinalNodeLookup } from "../../final-nodes.js";
+import type { GeneratedBindingName } from "../../generated-names.js";
 import { PointerLoweringError } from "../diagnostic.js";
 import type {
   CanonicalPointerKeyMapPlan,
   CanonicalPointerKeyMapRewrite,
 } from "./plan.js";
 import {
-  canonicalPointerMapStorageClass,
   canonicalPointerMapStorageConstruction,
   canonicalPointerMapStorageType,
 } from "./storage-ast.js";
@@ -32,7 +29,6 @@ import { rewriteDirectEntryMethod } from "./direct-entry-ast.js";
 
 export interface CanonicalPointerKeyMapConsumption {
   readonly rewrittenNodes: Set<Node>;
-  helperInserted: boolean;
 }
 
 interface StorageShape {
@@ -44,7 +40,6 @@ interface StorageShape {
 export function createCanonicalPointerKeyMapConsumption(): CanonicalPointerKeyMapConsumption {
   return {
     rewrittenNodes: new Set(),
-    helperInserted: false,
   };
 }
 
@@ -53,6 +48,7 @@ export function rewriteCanonicalPointerKeyMapNode(
   original: Node,
   updated: Node,
   rewrite: CanonicalPointerKeyMapRewrite,
+  runtimeAlias: GeneratedBindingName,
   finalNodes: FinalNodeLookup,
   consumed: CanonicalPointerKeyMapConsumption,
 ): Node | undefined {
@@ -64,14 +60,15 @@ export function rewriteCanonicalPointerKeyMapNode(
   consumed.rewrittenNodes.add(original);
   switch (rewrite.kind) {
     case "constructor":
-      return rewriteConstructor(factory, updated, rewrite.plan);
+      return rewriteConstructor(factory, updated, rewrite.plan, runtimeAlias);
     case "storage-construction":
-      return rewriteStorageConstruction(factory, updated, rewrite.plan);
+      return rewriteStorageConstruction(factory, updated, runtimeAlias);
     case "storage-alias-type":
       return rewriteStorageAliasType(
         factory,
         original,
         rewrite.plan,
+        runtimeAlias,
         finalNodes,
       );
     case "remove-hash-method":
@@ -86,59 +83,6 @@ export function rewriteCanonicalPointerKeyMapNode(
         finalNodes,
       );
   }
-}
-
-export function insertCanonicalPointerKeyMapStorage(
-  factory: NodeFactory,
-  sourceFile: SourceFile,
-  plans: readonly CanonicalPointerKeyMapPlan[],
-  consumed: CanonicalPointerKeyMapConsumption,
-): SourceFile {
-  if (plans.length === 0) {
-    return sourceFile;
-  }
-  if (consumed.helperInserted) {
-    throw new PointerLoweringError(
-      "canonical pointer-key map storage was inserted twice",
-    );
-  }
-  const helperNames = new Set(plans.map((plan) => plan.helperName.text));
-  if (helperNames.size !== 1) {
-    throw new PointerLoweringError(
-      "canonical pointer-key maps in one file disagree on storage identity",
-    );
-  }
-  const helperName = plans[0]?.helperName;
-  if (helperName === undefined) {
-    throw new PointerLoweringError(
-      "canonical pointer-key map storage has no collision-safe name",
-    );
-  }
-  const statements = [...(sourceFile.Statements?.Nodes ?? [])];
-  let insertionIndex = 0;
-  for (let index = 0; index < statements.length; index += 1) {
-    if (IsImportDeclaration(statements[index])) {
-      insertionIndex = index + 1;
-    }
-  }
-  statements.splice(
-    insertionIndex,
-    0,
-    canonicalPointerMapStorageClass(factory, helperName),
-  );
-  const result = AsSourceFile(NodeFactory_UpdateSourceFile(
-    factory,
-    sourceFile,
-    NodeFactory_NewNodeList(factory, statements),
-    sourceFile.EndOfFileToken,
-  ));
-  if (result === undefined) {
-    throw new PointerLoweringError(
-      "canonical pointer-key map storage insertion lost its source file",
-    );
-  }
-  consumed.helperInserted = true;
-  return result;
 }
 
 export function assertCanonicalPointerKeyMapConsumption(
@@ -166,17 +110,13 @@ export function assertCanonicalPointerKeyMapConsumption(
       `canonical pointer-key map consumed ${consumed.rewrittenNodes.size} nodes, expected ${expected.size}`,
     );
   }
-  if (consumed.helperInserted !== (plans.length !== 0)) {
-    throw new PointerLoweringError(
-      "canonical pointer-key map storage insertion was not consumed exactly once",
-    );
-  }
 }
 
 function rewriteConstructor(
   factory: NodeFactory,
   updated: Node,
   plan: CanonicalPointerKeyMapPlan,
+  runtimeAlias: GeneratedBindingName,
 ): Node {
   const constructor = AsConstructorDeclaration(updated);
   const parameters = [...(constructor?.Parameters?.Nodes ?? [])];
@@ -204,7 +144,7 @@ function rewriteConstructor(
       parsedStorage.QuestionToken,
       canonicalPointerMapStorageType(
         factory,
-        plan.helperName,
+        runtimeAlias,
         shape.keyType,
         shape.valueType,
         shape.undefinedType,
@@ -231,7 +171,7 @@ function rewriteConstructor(
 function rewriteStorageConstruction(
   factory: NodeFactory,
   updated: Node,
-  plan: CanonicalPointerKeyMapPlan,
+  runtimeAlias: GeneratedBindingName,
 ): Node {
   const construction = AsNewExpression(updated);
   const arguments_ = construction?.TypeArguments?.Nodes ?? [];
@@ -250,7 +190,7 @@ function rewriteStorageConstruction(
   }
   return canonicalPointerMapStorageConstruction(
     factory,
-    plan.helperName,
+    runtimeAlias,
     entryTypes.keyType,
     entryTypes.valueType,
   );
@@ -260,6 +200,7 @@ function rewriteStorageAliasType(
   factory: NodeFactory,
   original: Node,
   plan: CanonicalPointerKeyMapPlan,
+  runtimeAlias: GeneratedBindingName,
   finalNodes: FinalNodeLookup,
 ): Node {
   const undefinedType = storageUndefinedType(original);
@@ -270,7 +211,7 @@ function rewriteStorageAliasType(
   }
   return canonicalPointerMapStorageType(
     factory,
-    plan.helperName,
+    runtimeAlias,
     requiredFinalNode(
       finalNodes,
       plan.keyTypeNode,

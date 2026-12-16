@@ -2,10 +2,6 @@ import type { SourceFile } from "@tsonic/tsts";
 import type { NodeFactory } from "@tsonic/tsts/target-ast";
 
 import { PointerLoweringError } from "./diagnostic.js";
-import {
-  insertCanonicalPointerKeyMapStorage,
-  type CanonicalPointerKeyMapConsumption,
-} from "./map/transform.js";
 import type { PointerLoweringPlan } from "./plan.js";
 import {
   insertProjectedPropertyLocationClass,
@@ -13,7 +9,6 @@ import {
 import { insertRootLocationClass } from "./root-location-ast.js";
 
 export interface PointerSourceFileArtifactConsumption {
-  readonly pointerKeyMaps: CanonicalPointerKeyMapConsumption;
   projectedPropertyLocationClassInserted: boolean;
   rootLocationClassInserted: boolean;
 }
@@ -36,12 +31,6 @@ export function insertPointerSourceFileArtifacts(
       plan.rootLocationClassName,
     );
   }
-  current = insertCanonicalPointerKeyMapStorage(
-    factory,
-    current,
-    plan.flowPlan?.pointerKeyMapsFor(plan.sourceFile) ?? [],
-    consumed.pointerKeyMaps,
-  );
   if (plan.projectedPropertyLocationClassName === undefined) {
     return current;
   }
