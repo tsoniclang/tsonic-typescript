@@ -117,7 +117,7 @@ export function directConstructorFields(
     return undefined;
   }
   const fields = replacementFields(source, constructorDeclaration);
-  if (fields === undefined || !classMembersAreReplaceable(source, members)) {
+  if (fields === undefined || !classMembersAreReplaceable(source, program, members)) {
     return undefined;
   }
   return fields;
@@ -156,6 +156,7 @@ function replacementFields(
 
 function classMembersAreReplaceable(
   source: TargetSourceProgram,
+  program: TargetProgramIndex,
   members: readonly (Node | undefined)[],
 ): boolean {
   for (const member of members) {
@@ -170,14 +171,26 @@ function classMembersAreReplaceable(
     }
     if (IsPropertyDeclaration(member)) {
       const property = AsPropertyDeclaration(member);
-      if (
-        property === undefined ||
-        property.Initializer !== undefined ||
-        !source.ast.hasModifierKind(member, "ambient") ||
-        !source.ast.hasModifierKind(member, "readonly")
-      ) {
+      if (property === undefined || !source.ast.hasModifierKind(member, "readonly")) {
         return false;
       }
+      if (property.Initializer === undefined) {
+        if (!source.ast.hasModifierKind(member, "ambient")) return false;
+        continue;
+      }
+      if (
+        !source.ast.hasModifierKind(member, "static") ||
+        !IsIdentifier(property.name) ||
+        !IsIdentifier(property.Initializer) ||
+        program.hasBindingWrite(member)
+      ) return false;
+      const selected = source.navigation.sourceReferenceFor(property.Initializer);
+      if (
+        selected === undefined || !selected.project ||
+        !source.ast.is.IsFunctionDeclaration(selected.declaration) ||
+        source.ast.body(selected.declaration) === undefined ||
+        program.hasBindingWrite(selected.declaration)
+      ) return false;
       continue;
     }
     if (

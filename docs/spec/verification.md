@@ -98,6 +98,11 @@ one unstable component remains canonical while one stable addressed component
 uses the replacement. Suppressing the stable component because of its sibling,
 or optimizing the unstable sibling, must fail at the focused planner gate.
 
+Install a directly imported function on a static readonly field and call it
+through a second pointer after replacing the pointee. Check the generated
+reader and owner together. A mutable binding, initializer call, class static
+block or additional instance storage must not acquire this permission.
+
 Representation-transport proof must compare the canonical external boundary
 with one certified generic kernel. The exact module, export, declaration,
 selected signature, and generic-owned parameter become transparent while a

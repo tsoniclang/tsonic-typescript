@@ -379,6 +379,11 @@ closed component may select:
   every mutable instance field as a public constructor property. The target
   then adds one collision-free instance replacement method and rewrites every
   admitted store to that method, preserving object identity for all aliases.
+  An undecorated, named static readonly field initialized by an identifier
+  resolving to a project function with a body installs code on the class,
+  not storage on the instance. Neither binding may be reassigned. Keep the
+  initializer and the call intact; do not copy the static field or use its
+  presence to infer whether the function's pointer flow is closed.
   The shape capability is class-owned while admission is component-owned: a
   blocker in one disconnected component retains that component canonically but
   cannot erase the proved capability for another component of the same class.
