@@ -19,7 +19,7 @@ test("interns one immutable identity for each exact profile", () => {
   assert.ok(Object.isFrozen(canonical));
   assert.equal(
     canonical.identity,
-    "typescript-optimization-v7/pointer=location/scalar=preserve/representations=preserve/stable=[]/static=[]",
+    "typescript-optimization-v8/pointer=location/scalar=preserve/representations=preserve/stable=[]/static=[]",
   );
 });
 

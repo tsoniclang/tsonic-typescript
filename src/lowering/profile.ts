@@ -63,7 +63,7 @@ export function createTypeScriptOptimizationProfile(
     throw new Error("Stable fields require closed-direct pointer planning");
   }
   const identity = [
-    "typescript-optimization-v7",
+    "typescript-optimization-v8",
     `pointer=${input.pointerFlows}`,
     `scalar=${input.scalarProjections}`,
     `representations=${input.representationProjections}`,

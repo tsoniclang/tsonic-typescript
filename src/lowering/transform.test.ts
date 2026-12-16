@@ -176,6 +176,94 @@ export function local(Table: { id(value: number): number }): number {
   assert.deepEqual(names.slice(2), ["current", "id"]);
 });
 
+test("project static calls share the owner binding through existing named module edges", () => {
+  const fixture = checkedPointerFixture(`
+import { FromBarrel as Renamed } from "./barrel.js";
+import * as other from "./other.js";
+export const peer = other;
+export const retained = Renamed.id;
+export const value = Renamed.id<number>(17);
+export function shadow(Renamed: typeof import("./table.js").Table): number {
+  return Renamed.id(23);
+}
+export function again($Table$id: number): number { return Renamed.id($Table$id); }
+export const viaThis = Renamed.current();
+`, {
+    "/src/barrel.ts": 'export { Table as FromBarrel } from "./table.js";',
+    "/src/table.ts": `
+export class Table {
+  static id<T>(value: T): T { return value; }
+  static current(): typeof Table { return this; }
+  static own(): number { return Table.id(1); }
+}
+export const local = Table.own();`,
+    "/src/other.ts": 'import { Table } from "./table.js"; export const result = Table.id(2);',
+  });
+  const { source } = fixture;
+  const files = [...source.navigation.sourceFiles];
+  const prepare = (calls: number) => prepareTypeScriptLowering(source, files, {
+    ...canonicalTypeScriptOptimizationProfile(),
+    representationProjections: "closed-direct",
+    stableStaticCalls: [{ document: "/src/table.ts", owner: "Table", calls }],
+  }, sourceIdentity(fixture));
+  const transaction = requireTransaction(prepare(5));
+  const seen: string[] = [];
+  for (const file of files) {
+    const result = transaction.lower(file);
+    const fileName = source.ast.getFileName(file);
+    visit(source, result.sourceFile, node => {
+      const { ast } = source;
+      if (ast.is.IsCallExpression(node)) {
+        const expr = ast.as.AsCallExpression(node)?.Expression;
+        if (expr !== undefined && ast.is.IsIdentifier(expr)) seen.push(fileName + ":call:" + ast.text(expr));
+      }
+      if (ast.is.IsPropertyAccessExpression(node)) {
+        seen.push(fileName + ":read:" + ast.text(ast.as.AsPropertyAccessExpression(node)?.name));
+      }
+      if (ast.is.IsImportSpecifier(node) || ast.is.IsExportSpecifier(node)) {
+        seen.push(fileName + ":edge:" + ast.text(ast.name(node)));
+      }
+    });
+    encodeTargetSourceFileForPrinting(result.sourceFile);
+  }
+  transaction.finish();
+  assert.deepEqual(seen.sort(), [
+    "/src/table.ts:call:$Table$id", "/src/table.ts:call:$Table$own",
+    "/src/table.ts:read:id", "/src/table.ts:read:own", "/src/table.ts:edge:$Table$id",
+    "/src/barrel.ts:edge:FromBarrel", "/src/barrel.ts:edge:$Table$id",
+    "/src/index.ts:edge:Renamed", "/src/index.ts:edge:$Table$id2",
+    "/src/index.ts:call:$Table$id2", "/src/index.ts:call:$Table$id2",
+    "/src/index.ts:read:id", "/src/index.ts:read:id", "/src/index.ts:read:current",
+    "/src/other.ts:edge:Table", "/src/other.ts:edge:$Table$id", "/src/other.ts:call:$Table$id",
+  ].sort());
+  assert.throws(() => prepare(2), /expected 2, found 5/);
+});
+
+test("new live static bindings cannot become visible through namespace or wildcard consumers", () => {
+  for (const observe of [
+    'import * as namespace from "./table.js"; export const retained = namespace;',
+    'export * from "./table.js";',
+    'import * as namespace from "./public.js"; export const retained = namespace;',
+    'export const load = () => import("./table.js");',
+  ]) {
+    const fixture = checkedPointerFixture(`
+import { Table } from "./public.js";
+export const result = Table.id(9);
+${observe}
+`, {
+      "/src/public.ts": 'export { Table } from "./table.js";',
+      "/src/table.ts": "export class Table { static id(value: number): number { return value; } }",
+    });
+    assert.throws(() => prepareTypeScriptLowering(
+      fixture.source, [...fixture.source.navigation.sourceFiles], {
+        ...canonicalTypeScriptOptimizationProfile(),
+        representationProjections: "closed-direct",
+        stableStaticCalls: [{ document: "/src/table.ts", owner: "Table", calls: 1 }],
+      }, sourceIdentity(fixture),
+    ), /Observable static binding namespace/);
+  }
+});
+
 test("a static binding cannot be selected by nearby syntax or an outdated call count", () => {
   const fixture = checkedPointerFixture(`
 class Table {

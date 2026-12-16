@@ -244,23 +244,33 @@ checked source and facts
 
 With closed-direct representation selected, a project may certify stable
 static calls. Each claim names a document, a top-level class in it and
-the exact number of eligible local calls. The project must establish for
+the exact number of eligible calls across the checked project. The project must establish for
 its complete input that the class and its static methods are immutable,
 including through aliases, dynamic code and external consumers. No such
 assumption is made from ordinary TypeScript method syntax. A known binding
 write, decoration, computed name, base class, static block or static
 initializer invalidates the class selection.
 
-Only direct non-optional calls in that document whose receiver resolves
+Only direct non-optional calls whose receiver resolves
 to the class and whose selected signature resolves to the exact public
 method body qualify. An explicit receiver parameter or any `this` or
 `super` in the method keeps the original dispatch. For each selected
-method, bind the original function once in a collision-free module-local
+method, bind the original function once in a collision-free module
 constant immediately after the class. Use the binding as the call target
 without changing arguments, type arguments or evaluation order. The
 original methods and first-class references retain their exact identity.
 No generated wrapper or runtime table is required. Stale counts or lost
 declarations or calls reject publication.
+
+Across files, the project must own the whole bundled module graph and
+keep the affected module namespaces private. Transport the live binding
+only along the original named import and named re-export lists, with
+each checked module export resolving to the same class declaration.
+Reserve a name at every step. Do not add dependencies, read an imported
+class eagerly, change module evaluation order or export local-only
+bindings. A missing link, dynamic import, namespace observation or
+wildcard exposure invalidates sharing. Ordinary public libraries cannot
+certify unobserved namespaces for their published modules.
 
 Eliding a representation call must preserve the checked type as well as the
 runtime value. Compare the actual argument at the start of the substitution

@@ -74,7 +74,7 @@ test("validates and freezes the canonical printer and optimization profile", () 
   assert.equal(result.execution, "unrestricted");
   assert.deepEqual(result.optimizations, {
     identity:
-      "typescript-optimization-v7/pointer=location/scalar=preserve/representations=preserve/stable=[]/static=[]",
+      "typescript-optimization-v8/pointer=location/scalar=preserve/representations=preserve/stable=[]/static=[]",
     stableFields: [],
     stableStaticCalls: [],
     pointerFlows: "location",
@@ -114,7 +114,7 @@ test("selects the exact closed three-family profile", () => {
   assert.equal(result.execution, "synchronous");
   assert.deepEqual(result.optimizations, {
     identity:
-      "typescript-optimization-v7/pointer=closed-direct/scalar=closed-direct/representations=closed-direct/stable=[]/static=[]",
+      "typescript-optimization-v8/pointer=closed-direct/scalar=closed-direct/representations=closed-direct/stable=[]/static=[]",
     stableFields: [],
     stableStaticCalls: [],
     pointerFlows: "closed-direct",

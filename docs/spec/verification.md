@@ -69,6 +69,10 @@ and reuse a single collision-free binding for repeated and generic calls.
 Reject writes, early static initialization, stale counts and crossed
 documents. Check the printed program against the original behavior and
 measure cold execution, including the cost of creating the bindings.
+For project calls, verify direct and aliased imports, named re-exports,
+repeated calls and collisions in separate modules. Keep unused methods
+out of the transport, verify method identity and unchanged dependency
+order and reject observed namespaces and stale local-only counts.
 
 Forwarding projection proof must distinguish explicit generic instantiation
 from implicit contextual instantiation, retain transformed type arguments in
