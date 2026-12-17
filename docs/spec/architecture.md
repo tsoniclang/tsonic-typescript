@@ -425,10 +425,16 @@ receives no root-location class.
 
 Direct pointer-key maps require one checked hash and equality pair in
 each of the private entry search, store and deletion methods. Only the
-two lookup methods consume the borrowed search result. Store declares
-its copied entry after the replacement check; delete owns its collision
-index. Lower the whole map to identity-and-key storage only when these
-uses, the storage bindings and the copy operations are resolved together.
+two lookup methods consume the borrowed search result. The hash table
+holds the first typed entry of each chain directly. Its constructor, empty
+storage construction and aliases must agree on the same key/value entry
+declaration. The key is immutable. Both data fields and the recursive
+link must bind to that declaration's own parameters in order. An external
+type without those checked references cannot select this optimization.
+Store declares its copied entry after the replacement check;
+delete unlinks the match. Lower the whole map to identity-and-key storage
+only when these uses, the storage bindings and the copy operations are
+resolved together.
 The selected map uses the runtime LocationMap. Index the first address of
 an identity directly in insertion order. Only a second distinct field of
 that identity needs an additional slot. A field retains its position when

@@ -5,15 +5,11 @@ import type {
 } from "@tsonic/tsts";
 import {
   AsCallExpression,
-  AsArrayTypeNode,
   AsConstructorDeclaration,
   AsMethodDeclaration,
   AsNewExpression,
   AsParameterDeclaration,
   AsReturnStatement,
-  AsTupleTypeNode,
-  AsTypeReferenceNode,
-  AsUnionTypeNode,
   IsBlock,
   IsCallExpression,
   IsClassDeclaration,
@@ -29,6 +25,7 @@ import type { PointerTypedFactLedger } from "../flow-fact-ledger.js";
 import type { PointerFlowRepresentation } from "../flow-representation.js";
 import type { PointerPlanningLedger } from "../planning-ledger.js";
 import { exactStorageAliasTypeNodes } from "./aliases.js";
+import { storedValueType } from "./storage-shape.js";
 import {
   exactDirectEntryMethodPlan,
   type DirectEntryMethodPlan,
@@ -276,17 +273,20 @@ function completeMapPlan(
   );
   const hashParameter = source.ast.parameters(hashMethod)[0];
   const keyTypeNode = AsParameterDeclaration(hashParameter)?.Type;
-  const valueTypeNode = storageValueType(
-    AsParameterDeclaration(storageParameter)?.Type,
-  );
   if (
     storageConstruction === undefined ||
     storageAliasTypeNodes === undefined ||
-    keyTypeNode === undefined ||
-    valueTypeNode === undefined
+    keyTypeNode === undefined
   ) {
     return undefined;
   }
+  const valueTypeNode = storedValueType(
+    source,
+    AsParameterDeclaration(storageParameter)?.Type,
+    storageConstruction,
+    storageAliasTypeNodes,
+  );
+  if (valueTypeNode === undefined) return undefined;
   const sourceFile = source.ast.getSourceFile(classDeclaration);
   if (sourceFile === undefined || source.ast.isDeclarationFile(sourceFile)) {
     return undefined;
@@ -445,17 +445,6 @@ function validStorageParameter(
     IsIdentifier(parsed.name) &&
     source.ast.hasModifierKind(parameter, "private") &&
     source.ast.hasModifierKind(parameter, "readonly");
-}
-
-function storageValueType(type: Node | undefined): Node | undefined {
-  const union = AsUnionTypeNode(type);
-  const storage = union?.Types?.Nodes.find((member) =>
-    member !== undefined && AsTypeReferenceNode(member) !== undefined
-  );
-  const bucket = AsTypeReferenceNode(storage)?.TypeArguments?.Nodes[1];
-  const entry = AsArrayTypeNode(bucket)?.ElementType;
-  const elements = AsTupleTypeNode(entry)?.Elements?.Nodes ?? [];
-  return elements.length === 2 ? elements[1] : undefined;
 }
 
 function soleStorageConstruction(

@@ -1,13 +1,7 @@
 import type { Node } from "@tsonic/tsts";
 import {
-  AsArrayTypeNode,
   AsConstructorDeclaration,
-  AsNewExpression,
   AsParameterDeclaration,
-  AsTupleTypeNode,
-  AsTypeReferenceNode,
-  AsUnionTypeNode,
-  KindUndefinedKeyword,
   NodeFactory_NewNodeList,
   NodeFactory_UpdateConstructorDeclaration,
   NodeFactory_UpdateParameterDeclaration,
@@ -26,15 +20,10 @@ import {
   canonicalPointerMapStorageType,
 } from "./storage-ast.js";
 import { rewriteDirectEntryMethod } from "./direct-entry-ast.js";
+import { constructedEntry, storageShape } from "./storage-shape.js";
 
 export interface CanonicalPointerKeyMapConsumption {
   readonly rewrittenNodes: Set<Node>;
-}
-
-interface StorageShape {
-  readonly keyType: Node;
-  readonly valueType: Node;
-  readonly undefinedType: Node;
 }
 
 export function createCanonicalPointerKeyMapConsumption(): CanonicalPointerKeyMapConsumption {
@@ -173,17 +162,8 @@ function rewriteStorageConstruction(
   updated: Node,
   runtimeAlias: GeneratedBindingName,
 ): Node {
-  const construction = AsNewExpression(updated);
-  const arguments_ = construction?.TypeArguments?.Nodes ?? [];
-  const bucketType = arguments_[1];
-  const entryTypes = bucketEntryTypes(bucketType);
-  if (
-    construction === undefined ||
-    arguments_.length !== 2 ||
-    bucketType === undefined ||
-    entryTypes === undefined ||
-    (construction.Arguments?.Nodes.length ?? 0) !== 0
-  ) {
+  const entryTypes = constructedEntry(updated);
+  if (entryTypes === undefined) {
     throw new PointerLoweringError(
       "canonical pointer-key map construction lost its exact bucket shape",
     );
@@ -203,7 +183,7 @@ function rewriteStorageAliasType(
   runtimeAlias: GeneratedBindingName,
   finalNodes: FinalNodeLookup,
 ): Node {
-  const undefinedType = storageUndefinedType(original);
+  const undefinedType = storageShape(original)?.undefinedType;
   if (undefinedType === undefined) {
     throw new PointerLoweringError(
       "canonical pointer-key map alias lost its storage type",
@@ -230,17 +210,6 @@ function rewriteStorageAliasType(
   );
 }
 
-function storageUndefinedType(type: Node | undefined): Node | undefined {
-  const union = AsUnionTypeNode(type);
-  const members = union?.Types?.Nodes ?? [];
-  if (members.length !== 2) {
-    return undefined;
-  }
-  return members.find((member) =>
-    member?.Kind === KindUndefinedKeyword
-  );
-}
-
 function sourceParameterIndex(plan: CanonicalPointerKeyMapPlan): number {
   const constructor = AsConstructorDeclaration(plan.constructorDeclaration);
   const index = constructor?.Parameters?.Nodes.indexOf(plan.storageParameter) ?? -1;
@@ -250,44 +219,6 @@ function sourceParameterIndex(plan: CanonicalPointerKeyMapPlan): number {
     );
   }
   return index;
-}
-
-function storageShape(type: Node | undefined): StorageShape | undefined {
-  const union = AsUnionTypeNode(type);
-  const members = union?.Types?.Nodes ?? [];
-  if (members.length !== 2) {
-    return undefined;
-  }
-  const undefinedMember = members.find((member) =>
-    member?.Kind === KindUndefinedKeyword
-  );
-  const storageMember = members.find((member) => member !== undefinedMember);
-  const reference = AsTypeReferenceNode(storageMember);
-  const arguments_ = reference?.TypeArguments?.Nodes ?? [];
-  const bucketType = arguments_[1];
-  const entryTypes = bucketEntryTypes(bucketType);
-  return undefinedMember !== undefined &&
-      storageMember !== undefined &&
-      reference !== undefined &&
-      arguments_.length === 2 &&
-      entryTypes !== undefined
-    ? {
-        keyType: entryTypes.keyType,
-        valueType: entryTypes.valueType,
-        undefinedType: undefinedMember,
-      }
-    : undefined;
-}
-
-function bucketEntryTypes(
-  bucketType: Node | undefined,
-): { readonly keyType: Node; readonly valueType: Node } | undefined {
-  const array = AsArrayTypeNode(bucketType);
-  const tuple = AsTupleTypeNode(array?.ElementType);
-  const elements = tuple?.Elements?.Nodes ?? [];
-  return elements.length === 2 && elements[0] !== undefined && elements[1] !== undefined
-    ? { keyType: elements[0], valueType: elements[1] }
-    : undefined;
 }
 
 function requiredFinalNode(

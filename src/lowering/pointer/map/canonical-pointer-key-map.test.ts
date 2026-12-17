@@ -18,6 +18,7 @@ import {
   visit,
 } from "../pointer.test-support.js";
 import { lowerPointers } from "../transform.js";
+import { constructedEntry, storageShape } from "./storage-shape.js";
 
 test("contracts exact canonical pointer-key map storage", () => {
   const fixture = checkedPointerFixture(pointerMapSource());
@@ -42,10 +43,27 @@ test("contracts exact canonical pointer-key map storage", () => {
   assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "splice"), 0);
 });
 
+test("a type-only imported entry binds the same recursive declaration at every storage site", () => {
+  const declaration = "type Cell<K, V> = { readonly key: K; value: V; next: Cell<K, V> | undefined };";
+  const input = pointerMapSource().replace(declaration, 'import type { Cell } from "@gotots/runtime/map.js";');
+  assert.notEqual(input, pointerMapSource());
+  const fixture = checkedPointerFixture(input, {
+    "/src/node_modules/@gotots/runtime/map.ts": "export " + declaration,
+  }, { noUncheckedIndexedAccess: true });
+  const plan = createFixturePointerFlowPlan(fixture.source);
+  assert.equal(plan.optimizedPointerKeyMapCount, 1);
+  const result = lowerPointers(fixture.source, fixture.sourceFile, plan);
+  assertRuntimeIndex(fixture.source, result.sourceFile, result.runtimeAlias);
+  const external = checkedPointerFixture(input, {
+    "/src/node_modules/@gotots/runtime/map.d.ts": "export " + declaration,
+  }, { noUncheckedIndexedAccess: true });
+  assert.equal(createFixturePointerFlowPlan(external.source).optimizedPointerKeyMapCount, 0);
+});
+
 test("requires deletion to select the actual colliding entry independently", () => {
   const input = pointerMapSource().replace(
-    "if (PointerMap.equal(entry[0], key)) {\n        if (bucket.length === 1)",
-    "if (entry[0] === key) {\n        if (bucket.length === 1)",
+    "if (PointerMap.equal(entry.key, key)) {\n        if (previous !== undefined)",
+    "if (entry.key === key) {\n        if (previous !== undefined)",
   );
   assert.notEqual(input, pointerMapSource());
   const fixture = checkedPointerFixture(input);
@@ -55,14 +73,62 @@ test("requires deletion to select the actual colliding entry independently", () 
   );
 });
 
+test("rejects a different bucket declaration even for structurally equal entries", () => {
+  const source = pointerMapSource().replace(
+    "new Map<number, Cell<Key, number>>()",
+    "new Map<number, Other<Key, number>>()",
+  );
+  assert.notEqual(source, pointerMapSource());
+  const fixture = checkedPointerFixture(source + `
+type Other<K,V> = { readonly key: K; value: V; next: Other<K,V> | undefined };
+`);
+  assert.equal(createFixturePointerFlowPlan(fixture.source).optimizedPointerKeyMapCount, 0);
+});
+
+test("a recursive entry must retain its original declaration and immutable key", () => {
+  const input = pointerMapSource();
+  const crossed = input.replace("next: Cell<K, V>", "next: Tail<K, V>");
+  assert.notEqual(crossed, input);
+  const other = checkedPointerFixture(crossed + `
+type Tail<K,V> = { readonly key: K; value: V; next: Tail<K,V> | undefined };
+`);
+  assert.equal(createFixturePointerFlowPlan(other.source).optimizedPointerKeyMapCount, 0);
+  const mutable = input.replace("readonly key: K", "key: K");
+  assert.notEqual(mutable, input);
+  const changed = checkedPointerFixture(mutable);
+  assert.equal(createFixturePointerFlowPlan(changed.source).optimizedPointerKeyMapCount, 0);
+});
+
+test("tuple-array storage cannot supply a linked entry", () => {
+  const { source, sourceFile } = checkedPointerFixture(`
+type Buckets = Map<number, [number, string][]> | undefined;
+export const table: Buckets = new Map<number, [number, string][]>();
+`);
+  let inspected = 0;
+  visit(source, sourceFile, (node) => {
+    if (source.ast.is.IsTypeAliasDeclaration(node)) {
+      const type = source.ast.as.AsTypeAliasDeclaration(node)?.Type;
+      assert.ok(type !== undefined && storageShape(type) === undefined);
+      inspected++;
+    }
+    if (IsNewExpression(node)) {
+      assert.ok(constructedEntry(node) === undefined);
+      inspected++;
+    }
+  });
+  assert.equal(inspected, 2);
+});
+
 test("rejects an incomplete direct-entry class contract", () => {
   const source = pointerMapSource().replace(
     `  keys(): Key[] {
     const result: Key[] = [];
-    const buckets: Map<number, Entry[]> | undefined = this.buckets;
+    const buckets: Map<number, Cell<Key, number>> | undefined = this.buckets;
     if (buckets === undefined) { return result; }
-    for (const bucket of buckets.values()) {
-      for (const entry of bucket) { result.push(entry[0]); }
+    for (const head of buckets.values()) {
+      for (let entry: Cell<Key, number> | undefined = head; entry !== undefined; entry = entry.next) {
+        result.push(entry.key);
+      }
     }
     return result;
   }`,
@@ -283,11 +349,12 @@ class Box {
 
 type Key = Pointer<Box> | undefined;
 type Entry = [Key, number];
+type Cell<K, V> = { readonly key: K; value: V; next: Cell<K, V> | undefined };
 
 class PointerMap extends MapValue<Key, number> {
   private constructor(
     private readonly zeroValue: number,
-    private readonly buckets: Map<number, [Key, number][]> | undefined,
+    private readonly buckets: Map<number, Cell<Key, number>> | undefined,
     private count: number,
   ) { super(); }
 
@@ -305,66 +372,64 @@ class PointerMap extends MapValue<Key, number> {
   static make(entries: Entry[]): PointerMap {
     const result = new PointerMap(
       PointerMap.zero(),
-      new Map<number, [Key, number][]>(),
+      new Map<number, Cell<Key, number>>(),
       0,
     );
     for (const entry of entries) { result.store(entry[0], entry[1]); }
     return result;
   }
 
-  private find(key: Key): Entry | undefined {
+  private find(key: Key): Cell<Key, number> | undefined {
     const buckets = this.buckets;
     if (buckets === undefined) { return undefined; }
-    const bucket = buckets.get(PointerMap.hash(key));
-    if (bucket === undefined) { return undefined; }
-    for (const entry of bucket) {
-      if (PointerMap.equal(entry[0], key)) { return entry; }
+    for (let entry = buckets.get(PointerMap.hash(key)); entry !== undefined; entry = entry.next) {
+      if (PointerMap.equal(entry.key, key)) { return entry; }
     }
     return undefined;
   }
 
   lookup(key: Key): number {
     const found = this.find(key);
-    return PointerMap.copyValue(found === undefined ? this.zeroValue : found[1]);
+    return PointerMap.copyValue(found === undefined ? this.zeroValue : found.value);
   }
   lookupOk(key: Key): [number, boolean] {
     const found = this.find(key);
     if (found === undefined) { return [PointerMap.copyValue(this.zeroValue), false]; }
-    return [PointerMap.copyValue(found[1]), true];
+    return [PointerMap.copyValue(found.value), true];
   }
   store(key: Key, value: number): void {
-    const buckets: Map<number, Entry[]> | undefined = this.buckets;
+    const buckets: Map<number, Cell<Key, number>> | undefined = this.buckets;
     if (buckets === undefined) { throw new Error("assignment to entry in nil map"); }
     const hash = PointerMap.hash(key);
-    const bucket = buckets.get(hash);
-    if (bucket !== undefined) {
-      for (const entry of bucket) {
-        if (PointerMap.equal(entry[0], key)) {
-          entry[1] = PointerMap.copyValue(value);
-          return;
-        }
+    let previous: Cell<Key, number> | undefined;
+    for (let entry = buckets.get(hash); entry !== undefined; entry = entry.next) {
+      if (PointerMap.equal(entry.key, key)) {
+        entry.value = PointerMap.copyValue(value);
+        return;
       }
+      previous = entry;
     }
-    const entry: Entry = [PointerMap.copyKey(key), PointerMap.copyValue(value)];
-    if (bucket === undefined) { buckets.set(hash, [entry]); }
-    else { bucket.push(entry); }
+    const cell: Cell<Key, number> = {
+      key: PointerMap.copyKey(key), value: PointerMap.copyValue(value), next: undefined,
+    };
+    if (previous === undefined) { buckets.set(hash, cell); }
+    else { previous.next = cell; }
     this.count++;
   }
   delete(key: Key): void {
     const buckets = this.buckets;
     if (buckets === undefined) { return; }
     const hash = PointerMap.hash(key);
-    const bucket = buckets.get(hash);
-    if (bucket === undefined) { return; }
-    let index = 0;
-    for (const entry of bucket) {
-      if (PointerMap.equal(entry[0], key)) {
-        if (bucket.length === 1) { buckets.delete(hash); }
-        else { bucket.splice(index, 1); }
+    let previous: Cell<Key, number> | undefined;
+    for (let entry = buckets.get(hash); entry !== undefined; entry = entry.next) {
+      if (PointerMap.equal(entry.key, key)) {
+        if (previous !== undefined) { previous.next = entry.next; }
+        else if (entry.next === undefined) { buckets.delete(hash); }
+        else { buckets.set(hash, entry.next); }
         this.count--;
         return;
       }
-      index++;
+      previous = entry;
     }
   }
   length(): number { return this.count; }
@@ -376,10 +441,12 @@ class PointerMap extends MapValue<Key, number> {
   }
   keys(): Key[] {
     const result: Key[] = [];
-    const buckets: Map<number, Entry[]> | undefined = this.buckets;
+    const buckets: Map<number, Cell<Key, number>> | undefined = this.buckets;
     if (buckets === undefined) { return result; }
-    for (const bucket of buckets.values()) {
-      for (const entry of bucket) { result.push(entry[0]); }
+    for (const head of buckets.values()) {
+      for (let entry: Cell<Key, number> | undefined = head; entry !== undefined; entry = entry.next) {
+        result.push(entry.key);
+      }
     }
     return result;
   }
