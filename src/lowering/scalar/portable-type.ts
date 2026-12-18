@@ -1,9 +1,5 @@
-import type { Node, Type } from "@tsonic/tsts";
+import type { Node, Type } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  AsTypeAliasDeclaration,
-  AsTypeReferenceNode,
-} from "@tsonic/tsts/target-ast";
 
 export type ScalarPrimitiveKind =
   | "bigint"
@@ -58,7 +54,7 @@ export function portableScalarKind(
       result = keyword;
       break;
     }
-    const reference = AsTypeReferenceNode(current);
+    const reference = source.ast.as.AsTypeReferenceNode(current);
     if (
       reference === undefined ||
       (reference.TypeArguments?.Nodes.length ?? 0) !== 0
@@ -71,7 +67,7 @@ export function portableScalarKind(
     if (declaration === undefined) {
       break;
     }
-    const alias = AsTypeAliasDeclaration(declaration);
+    const alias = source.ast.as.AsTypeAliasDeclaration(declaration);
     if (
       alias?.Type === undefined ||
       source.ast.typeParameters(declaration).length !== 0

@@ -1,5 +1,5 @@
-import { providerVirtualDeclarationFactKey, sourceMarkerFactKey } from "@tsonic/tsts";
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
+import { providerVirtualDeclarationFactKey, sourceMarkerFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import { isTsonicFixedArrayProviderType, selectTsonicFixedArrayFromSource, tsonicFixedArrayFactKey } from "@tsonic/source-core/facts";
 import { PointerLoweringError } from "../diagnostic.js";

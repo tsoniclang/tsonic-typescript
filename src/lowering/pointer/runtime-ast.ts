@@ -1,108 +1,78 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  KindTypeKeyword,
-  KindUnknown,
-  NewAsExpression,
-  NewCallExpression,
-  NewIdentifier,
-  NewImportClause,
-  NewImportDeclaration,
-  NewNamespaceImport,
-  NewPropertyAccessExpression,
-  NewQualifiedName,
-  NewStringLiteral,
-  NewTypeReferenceNode,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateSourceFile,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import { replaceStatements, type FileSyntax } from "../file-statements.js";
+import type { Node, TargetFactory } from "@tsoniclang/tsts";
+import { KindTypeKeyword, KindUnknown } from "@tsoniclang/tsts";
 
 import type { GeneratedBindingName } from "../generated-names.js";
 import { typeScriptRuntimeModule } from "../../runtime/package-contract.js";
 import { PointerLoweringError } from "./diagnostic.js";
 
 export function prependRuntimeImport(
-  factory: NodeFactory,
-  sourceFile: SourceFile,
+  factory: TargetFactory,
+  sourceFile: FileSyntax,
   runtimeAlias: GeneratedBindingName,
   usesRuntimeValue: boolean,
 ): Node {
-  const namespace = NewNamespaceImport(
-    factory,
-    NewIdentifier(factory, runtimeAlias.text),
+  const namespace = factory.createNamespaceImport(
+    factory.createIdentifier(runtimeAlias.text),
   );
-  const importClause = NewImportClause(
-    factory,
+  const importClause = factory.createImportClause(
     usesRuntimeValue ? KindUnknown : KindTypeKeyword,
     undefined,
     namespace,
   );
-  const declaration = NewImportDeclaration(
-    factory,
+  const declaration = factory.createImportDeclaration(
     undefined,
     importClause,
-    NewStringLiteral(factory, typeScriptRuntimeModule, 0),
+    factory.createStringLiteral(typeScriptRuntimeModule, 0),
     undefined,
   );
-  const statements = NodeFactory_NewNodeList(factory, [
+  const statements = [
     requiredRuntimeNode(declaration, "runtime import declaration"),
     ...(sourceFile.Statements?.Nodes ?? []),
-  ]);
-  return requiredRuntimeNode(
-    NodeFactory_UpdateSourceFile(
-      factory,
-      sourceFile,
-      statements,
-      sourceFile.EndOfFileToken,
-    ),
-    "source file with runtime import",
-  );
+  ];
+  return replaceStatements(factory, sourceFile, statements).node;
 }
 
 export function runtimeType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   runtimeAlias: GeneratedBindingName,
   name: string,
   typeArguments: readonly Node[],
 ): Node {
-  const qualifiedName = NewQualifiedName(
-    factory,
-    NewIdentifier(factory, runtimeAlias.text),
-    NewIdentifier(factory, name),
+  const qualifiedName = factory.createQualifiedName(
+    factory.createIdentifier(runtimeAlias.text),
+    factory.createIdentifier(name),
   );
   return requiredRuntimeNode(
-    NewTypeReferenceNode(
-      factory,
+    factory.createTypeReferenceNode(
       qualifiedName,
-      NodeFactory_NewNodeList(factory, [...typeArguments]),
+      factory.createNodeList([...typeArguments]),
     ),
     `runtime type ${name}`,
   );
 }
 
 export function runtimeCall(
-  factory: NodeFactory,
+  factory: TargetFactory,
   runtimeAlias: GeneratedBindingName,
   name: string,
   typeArguments: readonly Node[],
   arguments_: readonly Node[],
 ): Node {
-  const target = NewPropertyAccessExpression(
-    factory,
-    NewIdentifier(factory, runtimeAlias.text),
+  const target = factory.createPropertyAccessExpression(
+    factory.createIdentifier(runtimeAlias.text),
     undefined,
-    NewIdentifier(factory, name),
+    factory.createIdentifier(name),
     0,
   );
   return requiredRuntimeNode(
-    NewCallExpression(
-      factory,
+    factory.createCallExpression(
       target,
       undefined,
       typeArguments.length === 0
         ? undefined
-        : NodeFactory_NewNodeList(factory, [...typeArguments]),
-      NodeFactory_NewNodeList(factory, [...arguments_]),
+        : factory.createNodeList([...typeArguments]),
+      factory.createNodeList([...arguments_]),
       0,
     ),
     `runtime call ${name}`,
@@ -110,22 +80,21 @@ export function runtimeCall(
 }
 
 export function locationValue(
-  factory: NodeFactory,
+  factory: TargetFactory,
   expression: Node,
   exactLocationType?: Node,
 ): Node {
   const receiver = exactLocationType === undefined
     ? expression
     : requiredRuntimeNode(
-      NewAsExpression(factory, expression, exactLocationType),
+      factory.createAsExpression(expression, exactLocationType),
       "exact location assertion",
     );
   return requiredRuntimeNode(
-    NewPropertyAccessExpression(
-      factory,
+    factory.createPropertyAccessExpression(
       receiver,
       undefined,
-      NewIdentifier(factory, "value"),
+      factory.createIdentifier("value"),
       0,
     ),
     "location value access",

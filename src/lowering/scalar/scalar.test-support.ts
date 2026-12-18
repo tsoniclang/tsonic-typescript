@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 
-import {
-  createCompilerSessionFromFiles,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  SourceFile,
-} from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { checkProject, createTargetAst, type TargetAst } from "@tsoniclang/tsts";
 import {
   createTargetSourceProgram,
 } from "@tsonic/target-api/source";
@@ -21,6 +16,7 @@ import {
 
 export interface CheckedScalarFixture {
   readonly source: TargetSourceProgram;
+  readonly syntax: TargetAst;
   readonly sourceFile: SourceFile;
 }
 
@@ -39,7 +35,7 @@ export function createFixtureScalarRepresentationPlan(
 }
 
 export function fixtureSourceIdentityFor(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
 ): (sourceFile: SourceFile) => string {
   return (sourceFile) => {
     const fileName = source.ast.getFileName(sourceFile);
@@ -54,22 +50,25 @@ export function checkedScalarFixture(
     readonly additionalFiles?: Readonly<Record<string, string>>;
   } = {},
 ): CheckedScalarFixture {
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/src",
-    files: {
+    files: new Map(Object.entries({
       ...options.additionalFiles,
       "/src/index.ts": sourceText,
-    },
+    })),
     rootFiles: ["/src/index.ts"],
     compilerOptions: {
       module: "esnext",
       moduleResolution: "bundler",
       strict: true,
       target: "es2022",
-      experimentalDecorators: options.experimentalDecorators,
+      experimentalDecorators: options.experimentalDecorators ?? false,
     },
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   const source = createTargetSourceProgram(checked);
@@ -77,11 +76,11 @@ export function checkedScalarFixture(
     (candidate) => source.ast.getFileName(candidate) === "/src/index.ts",
   );
   assert.ok(sourceFile !== undefined);
-  return { source, sourceFile };
+  return { source, sourceFile, syntax: createTargetAst(source.ast) };
 }
 
 export function visit(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   callback: (node: Node) => void,
 ): void {
@@ -94,7 +93,7 @@ export function visit(
 }
 
 export function countNodes(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   predicate: (node: Node) => boolean,
 ): number {

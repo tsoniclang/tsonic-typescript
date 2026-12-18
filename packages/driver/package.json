@@ -1,0 +1,41 @@
+{
+  "name": "@tsonic/target-driver",
+  "version": "0.1.1",
+  "description": "Project build driver for the TypeScript target",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tsoniclang/tsonic-typescript.git",
+    "directory": "packages/driver"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo",
+    "!dist/**/*.test.*",
+    "!dist/**/*.fixtures.*",
+    "!dist/**/testing/**"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@tsonic/source-core": "0.1.1",
+    "@tsonic/target-api": "0.1.1"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "peerDependencies": {
+    "@tsoniclang/tsts": "0.0.0"
+  }
+}

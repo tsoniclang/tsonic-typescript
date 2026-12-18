@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { pointerOperationFactKey } from "@tsonic/tsts";
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -37,18 +37,18 @@ export const result = second(pointer);
 
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const loweredRead = findCallableWithin(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "read",
   );
-  const loweredParameter = fixture.source.ast.parameters(loweredRead)[0];
+  const loweredParameter = lowered.syntax.ast.parameters(loweredRead)[0];
   assert.equal(lowered.runtimeAlias, undefined);
   assert.equal(
-    fixture.source.ast.kindName(fixture.source.ast.typeNode(loweredParameter)),
+    lowered.syntax.ast.kindName(lowered.syntax.ast.typeNode(loweredParameter)),
     "KindNumberKeyword",
   );
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("keeps static-member aliases canonical without complete member flow", () => {
@@ -106,8 +106,8 @@ export const result = loadPointer(pointer);
 
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   assert.equal(lowered.runtimeAlias, undefined);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("fails closed when the alias call loses its exact selected signature", () => {
@@ -343,7 +343,7 @@ function findCallable(source: TargetSourceProgram, name: string): Node {
 }
 
 function findCallableWithin(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   name: string,
 ): Node {
@@ -353,7 +353,7 @@ function findCallableWithin(
 }
 
 function findCallableInRoot(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   name: string,
 ): Node | undefined {

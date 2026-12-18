@@ -4,7 +4,7 @@ import type {
   ResolvedSourceCallInfo,
   SourceCallMarkerKind,
   Type,
-} from "@tsonic/tsts";
+} from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import { PointerLoweringError } from "./diagnostic.js";

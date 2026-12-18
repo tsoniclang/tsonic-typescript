@@ -1,17 +1,11 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { TargetAst, Node, SourceFile, TargetFactory, TargetRewrite } from "@tsoniclang/tsts";
 import {
   KindBigIntKeyword,
   KindBooleanKeyword,
   KindNumberKeyword,
   KindObjectKeyword,
   KindStringKeyword,
-  NewKeywordTypeNode,
-  transformTargetSourceFile,
-} from "@tsonic/tsts/target-ast";
-import type {
-  NodeFactory,
-  TargetAstRewrite,
-} from "@tsonic/tsts/target-ast";
+} from "@tsoniclang/tsts";
 
 import type {
   SourcePrimitiveLoweringPlan,
@@ -26,7 +20,7 @@ export interface SourcePrimitiveRewriteResult {
 }
 
 export interface SourcePrimitiveRewriter {
-  readonly rewrite: TargetAstRewrite;
+  readonly rewrite: TargetRewrite;
   removesModuleBinding(node: Node): boolean;
   finish(sourceFile: SourceFile): SourcePrimitiveRewriteResult;
 }
@@ -44,7 +38,7 @@ export function createSourcePrimitiveRewriter(
     rewrite(
       original: Node,
       updated: Node,
-      factory: NodeFactory,
+      factory: TargetFactory,
     ): Node | undefined {
       if (finished) {
         throw new Error("source primitive rewriter is already finished");
@@ -62,7 +56,7 @@ export function createSourcePrimitiveRewriter(
       }
       consumedRewrites.add(original);
       return requiredNode(
-        NewKeywordTypeNode(factory, primitiveKeyword(selected.primitive)),
+        factory.createKeywordTypeNode(primitiveKeyword(selected.primitive)),
         `source primitive ${selected.fact.kind}`,
       );
     },
@@ -94,15 +88,17 @@ export function createSourcePrimitiveRewriter(
 }
 
 export function lowerSourcePrimitives(
+  syntax: TargetAst,
   sourceFile: SourceFile,
   plan: SourcePrimitiveLoweringPlan,
 ): SourcePrimitiveRewriteResult {
   const rewriter = createSourcePrimitiveRewriter(plan, sourceFile);
-  const transformed = transformTargetSourceFile(
+  const transformed = syntax.transform(
     sourceFile,
     (original, updated, factory) => {
       const rewritten = rewriter.rewrite(original, updated, factory);
       return rewritten === undefined ? undefined : finalizeModuleBindingRewrite(
+        factory.ast,
         original,
         rewritten,
         rewriter.removesModuleBinding(original),

@@ -1,25 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  transpileModule,
-} from "@tsonic/tsts";
-import {
-  AsBinaryExpression,
-  AsCallExpression,
-  AsParenthesizedExpression,
-  AsPropertyAccessExpression,
-  AsVoidExpression,
-  encodeTargetSourceFileForPrinting,
-  IsAsExpression,
-  IsClassDeclaration,
-  IsNewExpression,
-  IsParenthesizedExpression,
-  IsPropertyAccessExpression,
-} from "@tsonic/tsts/target-ast";
-import type {
-  Node,
-} from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
+import { transpileModule } from "@tsoniclang/tsts";
 import type {
   TargetSourceProgram,
 } from "@tsonic/target-api/source";
@@ -84,43 +67,44 @@ test("rewrites only the admitted immediate projections", () => {
     "closed-direct",
   );
   const result = lowerScalarRepresentations(
+    fixture.syntax,
     fixture.sourceFile,
     plan,
   );
 
   assert.equal(result.projectionCount, 2);
   assert.equal(
-    countNodes(fixture.source, result.sourceFile, IsClassDeclaration),
+    countNodes(fixture.syntax, result.sourceFile, fixture.syntax.ast.is.IsClassDeclaration),
     1,
   );
   assert.equal(
-    countNodes(fixture.source, result.sourceFile, IsNewExpression),
+    countNodes(fixture.syntax, result.sourceFile, fixture.syntax.ast.is.IsNewExpression),
     1,
   );
   assert.equal(
-    countNodes(fixture.source, result.sourceFile, IsAsExpression),
+    countNodes(fixture.syntax, result.sourceFile, fixture.syntax.ast.is.IsAsExpression),
     2,
   );
   const commaExpressions: Node[] = [];
-  visit(fixture.source, result.sourceFile, (node) => {
-    if (fixture.source.ast.operatorKindName(node) === "KindCommaToken") {
+  visit(fixture.syntax, result.sourceFile, (node) => {
+    if (fixture.syntax.ast.operatorKindName(node) === "KindCommaToken") {
       commaExpressions.push(node);
     }
   });
   assert.equal(commaExpressions.length, 2);
   for (const expression of commaExpressions) {
-    const binary = AsBinaryExpression(expression);
-    const targetEvaluation = AsVoidExpression(binary?.Left);
-    const argumentCall = AsCallExpression(binary?.Right);
+    const binary = fixture.syntax.ast.as.AsBinaryExpression(expression);
+    const targetEvaluation = fixture.syntax.ast.as.AsVoidExpression(binary?.Left);
+    const argumentCall = fixture.syntax.ast.as.AsCallExpression(binary?.Right);
     assert.ok(targetEvaluation?.Expression !== undefined);
     assert.equal(
-      fixture.source.ast.text(targetEvaluation.Expression),
+      fixture.syntax.ast.text(targetEvaluation.Expression),
       "Scalar",
     );
     assert.ok(argumentCall?.Expression !== undefined);
-    assert.equal(fixture.source.ast.text(argumentCall.Expression), "next");
+    assert.equal(fixture.syntax.ast.text(argumentCall.Expression), "next");
   }
-  const transformedEncoding = encodeTargetSourceFileForPrinting(
+  const transformedEncoding = fixture.syntax.encode(
     result.sourceFile,
   );
   assert.ok(transformedEncoding.byteLength > 0);
@@ -153,6 +137,7 @@ test("preserves canonical representation unless closed-direct is explicit", () =
   const fixture = checkedScalarFixture(transparentProjections);
   const plan = createScalarRepresentationPlan(fixture.source, "preserve");
   const result = lowerScalarRepresentations(
+    fixture.syntax,
     fixture.sourceFile,
     plan,
   );
@@ -162,7 +147,7 @@ test("preserves canonical representation unless closed-direct is explicit", () =
   assert.equal(plan.retainedProjectionCount, 2);
   assert.equal(result.projectionCount, 0);
   assert.equal(
-    countNodes(fixture.source, result.sourceFile, IsNewExpression),
+    countNodes(fixture.syntax, result.sourceFile, fixture.syntax.ast.is.IsNewExpression),
     3,
   );
 });
@@ -179,14 +164,14 @@ export const result = new Elem(
     fixture.source,
     "closed-direct",
   );
-  const result = lowerScalarRepresentations(fixture.sourceFile, plan);
+  const result = lowerScalarRepresentations(fixture.syntax, fixture.sourceFile, plan);
   let parenthesizedProjections = 0;
-  visit(fixture.source, result.sourceFile, (node) => {
-    if (!IsParenthesizedExpression(node)) {
+  visit(fixture.syntax, result.sourceFile, (node) => {
+    if (!fixture.syntax.ast.is.IsParenthesizedExpression(node)) {
       return;
     }
-    const expression = AsParenthesizedExpression(node)?.Expression;
-    if (expression !== undefined && IsAsExpression(expression)) {
+    const expression = fixture.syntax.ast.as.AsParenthesizedExpression(node)?.Expression;
+    if (expression !== undefined && fixture.syntax.ast.is.IsAsExpression(expression)) {
       parenthesizedProjections += 1;
     }
   });
@@ -298,16 +283,16 @@ test("fails closed when exact selected-field identity is mutated", () => {
   let access: Node | undefined;
   let classDeclaration: Node | undefined;
   visit(fixture.source, fixture.sourceFile, (node) => {
-    if (classDeclaration === undefined && IsClassDeclaration(node)) {
+    if (classDeclaration === undefined && fixture.source.ast.is.IsClassDeclaration(node)) {
       classDeclaration = node;
     }
-    const property = IsPropertyAccessExpression(node)
-      ? AsPropertyAccessExpression(node)
+    const property = fixture.source.ast.is.IsPropertyAccessExpression(node)
+      ? fixture.source.ast.as.AsPropertyAccessExpression(node)
       : undefined;
     if (
       access === undefined &&
       property?.Expression !== undefined &&
-      IsNewExpression(property.Expression)
+      fixture.source.ast.is.IsNewExpression(property.Expression)
     ) {
       access = node;
     }

@@ -1,5 +1,5 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import { transformTargetSourceFile, type TargetAstRewrite } from "@tsonic/tsts/target-ast";
+import { createTargetAst } from "@tsoniclang/tsts";
+import type { Node, SourceFile, TargetAst, TargetRewrite } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -88,13 +88,14 @@ export type TypeScriptLoweringPreparation =
     };
 
 export interface TypeScriptLoweringTransaction {
+  readonly syntax: TargetAst;
   readonly evidence: TypeScriptOptimizationEvidence;
   lower(sourceFile: SourceFile): TypeScriptSourceLoweringResult;
   finish(): void;
 }
 
 interface SourceRewritePlan {
-  readonly staticCalls: TargetAstRewrite | undefined;
+  readonly staticCalls: TargetRewrite | undefined;
   readonly finalNodes: FinalNodeJournal;
   readonly sourcePrimitives: SourcePrimitiveRewriter;
   readonly pointer: PointerRewriteSession;
@@ -246,7 +247,7 @@ export function prepareTypeScriptLowering(
   }
   return Object.freeze({
     kind: "ready",
-    transaction: createTransaction(plans, evidence),
+    transaction: createTransaction(createTargetAst(source.ast), plans, evidence),
   });
 }
 
@@ -286,6 +287,7 @@ function compareText(left: string, right: string): number {
 }
 
 function createTransaction(
+  syntax: TargetAst,
   plans: Map<SourceFile, SourceRewritePlan>,
   evidence: TypeScriptOptimizationEvidence,
 ): TypeScriptLoweringTransaction {
@@ -293,6 +295,7 @@ function createTransaction(
   const consumed = new Set<SourceFile>();
   let finished = false;
   return Object.freeze({
+    syntax,
     evidence,
     lower(sourceFile: SourceFile): TypeScriptSourceLoweringResult {
       if (finished) {
@@ -307,7 +310,7 @@ function createTransaction(
       }
       consumed.add(sourceFile);
       plans.delete(sourceFile);
-      const transformed = transformTargetSourceFile(
+      const transformed = syntax.transform(
         sourceFile,
         (original: Node, updated, factory) => {
           const sourcePrimitiveResult = plan.sourcePrimitives.rewrite(
@@ -355,6 +358,7 @@ function createTransaction(
             result === undefined
               ? undefined
               : finalizeModuleBindingRewrite(
+                factory.ast,
                 original,
                 result,
                 plan.sourcePrimitives.removesModuleBinding(original) ||

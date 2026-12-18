@@ -1,10 +1,5 @@
-import {
-  defaultTargetAstEncodingLimits,
-  encodeTargetSourceFileForPrinting,
-  TargetAstEncodingError,
-  type SourceFile,
-  type TargetAstEncodingLimits,
-} from "@tsonic/tsts/target-ast";
+import type { SourceFile, TargetAst, TargetAstEncodingLimits } from "@tsoniclang/tsts";
+import { defaultTargetAstEncodingLimits } from "@tsoniclang/tsts";
 
 import { printerProtocolLimits } from "./protocol-budget.js";
 
@@ -15,20 +10,6 @@ export const targetAstEncodingLimits: TargetAstEncodingLimits = Object.freeze({
   maximumEncodedBytes: printerProtocolLimits.maximumFrameBytes,
 });
 
-export function encodeTargetSourceFile(sourceFile: SourceFile): Uint8Array {
-  try {
-    return encodeTargetSourceFileForPrinting(sourceFile, targetAstEncodingLimits);
-  } catch (error) {
-    if (!(error instanceof TargetAstEncodingError)) {
-      throw error;
-    }
-    const evidence = [
-      error.kind === undefined ? undefined : `kind=${error.kind}`,
-      error.field === undefined ? undefined : `field=${error.field}`,
-    ].filter((value): value is string => value !== undefined);
-    throw new Error(
-      `${error.message}${evidence.length === 0 ? "" : ` (${evidence.join(", ")})`}`,
-      { cause: error },
-    );
-  }
+export function encodeTargetSourceFile(syntax: TargetAst, sourceFile: SourceFile): Uint8Array {
+  return syntax.encode(sourceFile, targetAstEncodingLimits);
 }

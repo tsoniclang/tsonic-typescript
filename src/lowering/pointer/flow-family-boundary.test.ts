@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pointerOperationFactKey } from "@tsonic/tsts";
-import type { PointerOperationFact } from "@tsonic/tsts";
+import type { PointerOperationFact } from "@tsoniclang/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -44,8 +44,8 @@ export class GenericInvoker {
     entry.reason === "generic-call"
   ));
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("keeps checker-never pointer expressions behind the canonical load", () => {

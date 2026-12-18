@@ -1,15 +1,6 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import { createTargetAst } from "@tsoniclang/tsts";
+import type { Node, SourceFile, TargetAst, TargetFactory } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  AsSourceFile,
-  IsBlock,
-  IsCaseClause,
-  IsDefaultClause,
-  IsModuleBlock,
-  IsSourceFile,
-  transformTargetSourceFile,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
 
 import {
   createFinalNodeJournal,
@@ -88,7 +79,7 @@ export function lowerPointers(
   source: TargetSourceProgram,
   sourceFile: SourceFile,
   flowPlan?: ClosedPointerFlowPlan,
-): PointerLoweringResult {
+): PointerLoweringResult & { readonly syntax: TargetAst } {
   const program = createTargetProgramIndex(source, {
     bindingWrites: true,
   });
@@ -110,20 +101,22 @@ export function lowerPointers(
     createMemoryArrayPlan(source, program),
     createMemoryProgramPlan(source, program, programNames),
   );
-  return applyPointerLoweringPlan(source, plan);
+  const syntax = createTargetAst(source.ast);
+  return { ...applyPointerLoweringPlan(syntax, source, plan), syntax };
 }
 
 export interface PointerRewriteSession {
   rewrite(
     original: Node,
     updated: Node,
-    factory: NodeFactory,
+    factory: TargetFactory,
   ): Node | undefined;
   removesModuleBinding(node: Node): boolean;
   finish(sourceFile: SourceFile): PointerLoweringResult;
 }
 
 function applyPointerLoweringPlan(
+  syntax: TargetAst,
   source: TargetSourceProgram,
   plan: PointerLoweringPlan,
 ): PointerLoweringResult {
@@ -151,7 +144,7 @@ function applyPointerLoweringPlan(
   }
   const finalNodes = createFinalNodeJournal();
   const session = createPointerRewriteSessionForPlan(source, plan, finalNodes);
-  const transformed = transformTargetSourceFile(
+  const transformed = syntax.transform(
     sourceFile,
     (original, updated, factory) => {
       const rewritten = session.rewrite(original, updated, factory);
@@ -160,6 +153,7 @@ function applyPointerLoweringPlan(
         rewritten === undefined
           ? undefined
           : finalizeModuleBindingRewrite(
+            factory.ast,
             original,
             rewritten,
             session.removesModuleBinding(original),
@@ -207,7 +201,7 @@ function createPointerRewriteSessionForPlan(
   const rewrite = (
     original: Node,
     updated: Node,
-    factory: NodeFactory,
+    factory: TargetFactory,
   ): Node | undefined => {
     if (finished) {
       throw new PointerLoweringError("pointer rewrite session is already sealed");
@@ -297,7 +291,7 @@ function rewriteNode(
   finalNodes: FinalNodeLookup,
   original: Node,
   updated: Node,
-  factory: NodeFactory,
+  factory: TargetFactory,
 ): Node | undefined {
   if (plan.removableMarkerDeclarations.has(original)) {
     consumed.removableMarkerDeclarations.add(original);
@@ -432,11 +426,11 @@ function rewriteNode(
     );
   }
   if (
-    IsSourceFile(original) ||
-    IsBlock(original) ||
-    IsModuleBlock(original) ||
-    IsCaseClause(original) ||
-    IsDefaultClause(original)
+    factory.ast.is.IsSourceFile(original) ||
+    factory.ast.is.IsBlock(original) ||
+    factory.ast.is.IsModuleBlock(original) ||
+    factory.ast.is.IsCaseClause(original) ||
+    factory.ast.is.IsDefaultClause(original)
   ) {
     structuralResult = rewriteLocationStatementOwner(
       source,
@@ -460,8 +454,8 @@ function rewriteNode(
     }
   }
 
-  if (IsSourceFile(structuralResult)) {
-    const sourceFile = AsSourceFile(structuralResult);
+  if (factory.ast.is.IsSourceFile(structuralResult)) {
+    const sourceFile = factory.ast.as.AsSourceFile(structuralResult);
     if (sourceFile === undefined) {
       throw new PointerLoweringError(
         "source-file predicate did not yield a source-file receiver",
@@ -474,8 +468,8 @@ function rewriteNode(
           plan.runtimeAlias,
           plan.usesRuntimeValue,
         )
-      : sourceFile;
-    const withRuntime = AsSourceFile(withRuntimeNode);
+      : sourceFile.node;
+    const withRuntime = factory.ast.as.AsSourceFile(withRuntimeNode);
     if (withRuntime === undefined) {
       throw new PointerLoweringError(
         "pointer lowering lost its source-file receiver",
@@ -486,7 +480,7 @@ function rewriteNode(
       insertReferenceMemoryOwners(factory, withRuntime, plan.memory.references, plan.runtimeAlias, finalNodes),
       plan,
       consumed,
-    );
+    ).node;
   }
   return structuralResult;
 }

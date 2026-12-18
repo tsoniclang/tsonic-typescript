@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pointerOperationFactKey, transpileModule } from "@tsonic/tsts";
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
 import {
-  AsClassDeclaration,
-  AsBinaryExpression,
-  IsClassDeclaration,
-  IsMethodDeclaration,
-  IsObjectLiteralExpression,
   KindEqualsEqualsEqualsToken,
-} from "@tsonic/tsts/target-ast";
+  pointerOperationFactKey,
+  transpileModule,
+} from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -54,26 +50,26 @@ export const result = [loadPointer(pointer).value, loadPointer(alias).label];
 
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const boxClass = classDeclarationNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "Box",
   );
-  const replacementMethods = fixture.source.ast.members(boxClass).filter(
+  const replacementMethods = lowered.syntax.ast.members(boxClass).filter(
     (member) =>
       member !== undefined &&
-      IsMethodDeclaration(member) &&
-      fixture.source.ast.text(fixture.source.ast.name(member)) ===
+      lowered.syntax.ast.is.IsMethodDeclaration(member) &&
+      lowered.syntax.ast.text(lowered.syntax.ast.name(member)) ===
         "$tsonicReplace",
   );
   assert.equal(replacementMethods.length, 1);
   assert.equal(countCallsNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "$tsonicReplace",
   ), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "panic"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "panic"), 1);
   for (const marker of ["addressOf", "loadPointer", "storePointer"]) {
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, marker), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, marker), 0);
   }
 });
 
@@ -94,19 +90,19 @@ export const result = loadPointer(pointer).value;
 
   assert.equal(plan.directObjectReplacementCount, 1);
   assert.equal(countCallsNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "$tsonicReplace2",
   ), 1);
   const boxClass = classDeclarationNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "Box",
   );
   assert.deepEqual(
-    fixture.source.ast.members(boxClass)
-      .filter((member) => member !== undefined && IsMethodDeclaration(member))
-      .map((member) => fixture.source.ast.text(fixture.source.ast.name(member)))
+    lowered.syntax.ast.members(boxClass)
+      .filter((member) => member !== undefined && lowered.syntax.ast.is.IsMethodDeclaration(member))
+      .map((member) => lowered.syntax.ast.text(lowered.syntax.ast.name(member)))
       .filter((name) => name.startsWith("$tsonicReplace"))
       .sort(),
     ["$tsonicReplace", "$tsonicReplace2"],
@@ -253,18 +249,18 @@ export const result = read(pointer);
 
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const pointer = variableDeclarationNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "pointer",
   );
   assert.equal(lowered.runtimeAlias, undefined);
-  assert.equal(fixture.source.ast.kindName(pointer.Type), "KindTypeLiteral");
+  assert.equal(lowered.syntax.ast.kindName(pointer.Type), "KindTypeLiteral");
   assert.equal(
-    countNodes(fixture.source, pointer.Initializer, IsObjectLiteralExpression),
+    countNodes(lowered.syntax, pointer.Initializer, lowered.syntax.ast.is.IsObjectLiteralExpression),
     1,
   );
   for (const marker of ["allocatePointer", "loadPointer", "storePointer"]) {
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, marker), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, marker), 0);
   }
 });
 
@@ -289,19 +285,19 @@ export const result = loadPointer(left).value;
   assertRepresentations(fixture.source, plan, "mutable-cell");
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const same = variableDeclarationNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "same",
   );
-  const equality = AsBinaryExpression(same.Initializer);
-  assert.equal(equality?.OperatorToken?.Kind, KindEqualsEqualsEqualsToken);
-  assert.equal(fixture.source.ast.text(equality?.Left), "left");
-  assert.equal(fixture.source.ast.text(equality?.Right), "right");
+  const equality = lowered.syntax.ast.as.AsBinaryExpression(same.Initializer);
+  assert.equal(lowered.syntax.ast.kind(equality?.OperatorToken), KindEqualsEqualsEqualsToken);
+  assert.equal(lowered.syntax.ast.text(equality?.Left), "left");
+  assert.equal(lowered.syntax.ast.text(equality?.Right), "right");
   assert.ok(lowered.runtimeAlias !== undefined);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "rawPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashRawPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashObjectIdentity"), 4);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "rawPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashRawPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashObjectIdentity"), 4);
 });
 
 test("keeps mutation storage local to its connected pointer flow", () => {
@@ -358,7 +354,7 @@ export const result = loadPointer(addressed).value + loadPointer(allocated).valu
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   assert.equal(lowered.directObjectReplacementCount, 0);
   assert.equal(countCallsNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "$tsonicReplace",
   ), 0);
@@ -398,12 +394,12 @@ export const result = [
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   assert.equal(lowered.directObjectReplacementCount, 1);
   assert.equal(countCallsNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "$tsonicReplace",
   ), 1);
   assert.equal(countCallsNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "storePointer",
   ), 0);
@@ -522,16 +518,16 @@ function assertRepresentations(
 }
 
 function classDeclarationNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   name: string,
 ): Node {
   let found: Node | undefined;
   visit(source, root, (node) => {
-    if (!IsClassDeclaration(node)) {
+    if (!source.ast.is.IsClassDeclaration(node)) {
       return;
     }
-    const declaration = AsClassDeclaration(node);
+    const declaration = source.ast.as.AsClassDeclaration(node);
     if (source.ast.text(declaration?.name) === name) {
       found = node;
     }
@@ -559,7 +555,7 @@ function pointerOperations(
 }
 
 function countNodes(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node | undefined,
   predicate: (node: Node | undefined) => boolean,
 ): number {

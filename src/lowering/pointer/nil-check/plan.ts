@@ -1,6 +1,5 @@
-import { pointerOperationFactKey } from "@tsonic/tsts";
-import type { Node, SourceFile } from "@tsonic/tsts";
-import { KindCallExpression } from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { KindCallExpression, pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { ProgramGeneratedNames } from "../../generated-names.js";

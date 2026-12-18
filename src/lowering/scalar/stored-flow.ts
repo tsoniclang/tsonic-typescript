@@ -1,16 +1,6 @@
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
+import { NodeFlagsConst } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  AsPropertyAccessExpression,
-  AsVariableDeclaration,
-  AsVariableDeclarationList,
-  IsIdentifier,
-  IsNewExpression,
-  IsVariableDeclaration,
-  IsVariableDeclarationList,
-  IsVariableStatement,
-  NodeFlagsConst,
-} from "@tsonic/tsts/target-ast";
 
 import type { TargetProgramIndex } from "../program-index.js";
 
@@ -67,7 +57,7 @@ export function resolveStoredScalarFlow(
   for (const binding of bindings) {
     for (const reference of source.navigation.referencesToDeclaration(binding)) {
       const projection = source.ast.parent(reference);
-      const access = AsPropertyAccessExpression(projection);
+      const access = source.ast.as.AsPropertyAccessExpression(projection);
       if (
         projection === undefined ||
         access?.Expression !== reference ||
@@ -81,7 +71,7 @@ export function resolveStoredScalarFlow(
   if (
     consumedProjections.size !== remainingProjections.size ||
     [...remainingProjections].some((projection) => {
-      const receiver = AsPropertyAccessExpression(projection)?.Expression;
+      const receiver = source.ast.as.AsPropertyAccessExpression(projection)?.Expression;
       const declaration = source.navigation.sourceReferenceFor(receiver)?.declaration;
       return declaration === undefined || !bindings.has(declaration);
     })
@@ -95,27 +85,27 @@ function constructionBinding(
   source: TargetSourceProgram,
   construction: Node,
 ): Node | undefined {
-  if (!IsNewExpression(construction)) {
+  if (!source.ast.is.IsNewExpression(construction)) {
     return undefined;
   }
   const declaration = source.ast.parent(construction);
-  if (!IsVariableDeclaration(declaration)) {
+  if (!source.ast.is.IsVariableDeclaration(declaration)) {
     return undefined;
   }
-  const variable = AsVariableDeclaration(declaration);
-  if (variable?.Initializer !== construction || !IsIdentifier(variable.name)) {
+  const variable = source.ast.as.AsVariableDeclaration(declaration);
+  if (variable?.Initializer !== construction || !source.ast.is.IsIdentifier(variable.name)) {
     return undefined;
   }
   const listNode = source.ast.parent(declaration);
-  if (!IsVariableDeclarationList(listNode)) {
+  if (!source.ast.is.IsVariableDeclarationList(listNode)) {
     return undefined;
   }
-  const list = AsVariableDeclarationList(listNode);
+  const list = source.ast.as.AsVariableDeclarationList(listNode);
   const statement = source.ast.parent(listNode);
   if (
     list === undefined ||
     (list.Flags & NodeFlagsConst) === 0 ||
-    !IsVariableStatement(statement)
+    !source.ast.is.IsVariableStatement(statement)
   ) {
     return undefined;
   }

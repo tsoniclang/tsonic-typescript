@@ -1,8 +1,4 @@
-import type {
-  Node,
-  PointerFact,
-  PointerOperationFact,
-} from "@tsonic/tsts";
+import type { Node, PointerFact, PointerOperationFact } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { TargetProgramIndex } from "../program-index.js";

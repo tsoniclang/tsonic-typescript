@@ -1,23 +1,5 @@
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
-import {
-  AsCallExpression,
-  AsTypeReferenceNode,
-  IsCallExpression,
-  IsTypeReferenceNode,
-  KindEqualsEqualsEqualsToken,
-  KindEqualsToken,
-  NewBinaryExpression,
-  NewIdentifier,
-  NewObjectLiteralExpression,
-  NewPropertyAssignment,
-  NewPropertyAccessExpression,
-  NewPropertySignatureDeclaration,
-  NewToken,
-  NewTypeLiteralNode,
-  NewVoidExpression,
-  NodeFactory_NewNodeList,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { Node, PointerOperationFact, TargetFactory } from "@tsoniclang/tsts";
+import { KindEqualsEqualsEqualsToken, KindEqualsToken } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { GeneratedBindingName } from "../generated-names.js";
@@ -31,15 +13,15 @@ import { pointerTypeCanBeUndefined } from "./nullability.js";
 import { runtimeCall } from "./runtime-ast.js";
 
 export function lowerOptimizedPointerType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   updated: Node,
   representation: PointerFlowRepresentation,
 ): Node | undefined {
   if (representation === "location") {
     return undefined;
   }
-  const reference = IsTypeReferenceNode(updated)
-    ? AsTypeReferenceNode(updated)
+  const reference = factory.ast.is.IsTypeReferenceNode(updated)
+    ? factory.ast.as.AsTypeReferenceNode(updated)
     : undefined;
   const pointee = reference?.TypeArguments?.Nodes[0];
   if (
@@ -58,10 +40,9 @@ export function lowerOptimizedPointerType(
     return pointee;
   }
   const value = requiredNode(
-    NewPropertySignatureDeclaration(
-      factory,
+    factory.createPropertySignatureDeclaration(
       undefined,
-      NewIdentifier(factory, "value"),
+      factory.createIdentifier("value"),
       undefined,
       pointee,
       undefined,
@@ -69,9 +50,8 @@ export function lowerOptimizedPointerType(
     "mutable pointer-cell value type",
   );
   return requiredNode(
-    NewTypeLiteralNode(
-      factory,
-      NodeFactory_NewNodeList(factory, [value]),
+    factory.createTypeLiteralNode(
+      factory.createNodeList([value]),
     ),
     "mutable pointer-cell type",
   );
@@ -79,7 +59,7 @@ export function lowerOptimizedPointerType(
 
 export function lowerOptimizedPointerOperation(
   source: TargetSourceProgram,
-  factory: NodeFactory,
+  factory: TargetFactory,
   operation: PointerOperationFact,
   updated: Node,
   representation: PointerFlowRepresentation,
@@ -89,7 +69,7 @@ export function lowerOptimizedPointerOperation(
   if (representation === "location") {
     return undefined;
   }
-  const call = IsCallExpression(updated) ? AsCallExpression(updated) : undefined;
+  const call = factory.ast.is.IsCallExpression(updated) ? factory.ast.as.AsCallExpression(updated) : undefined;
   const arguments_ = call?.Arguments?.Nodes ?? [];
   if (call === undefined) {
     throw new PointerLoweringError(
@@ -98,6 +78,7 @@ export function lowerOptimizedPointerOperation(
   }
   const values = simplifyDisprovedNilGuards(
     source,
+    factory,
     operation,
     requireNodes(arguments_, operation.operation),
   );
@@ -164,18 +145,17 @@ export function lowerOptimizedPointerOperation(
     case "store": {
       requireArity(operation.operation, values, 2);
       const assignment = requiredNode(
-        NewBinaryExpression(
-          factory,
+        factory.createBinaryExpression(
           undefined,
           cellValue(factory, requiredValue(values, 0)),
           undefined,
-          NewToken(factory, KindEqualsToken),
+          factory.createToken(KindEqualsToken),
           requiredValue(values, 1),
         ),
         "mutable pointer-cell assignment",
       );
       return requiredNode(
-        NewVoidExpression(factory, assignment),
+        factory.createVoidExpression(assignment),
         "mutable pointer-cell store",
       );
     }
@@ -188,6 +168,7 @@ export function lowerOptimizedPointerOperation(
 
 function simplifyDisprovedNilGuards(
   source: TargetSourceProgram,
+  factory: TargetFactory,
   operation: PointerOperationFact,
   values: readonly Node[],
 ): readonly Node[] {
@@ -206,7 +187,7 @@ function simplifyDisprovedNilGuards(
     const original = pointerOperands[index];
     const updated = simplified[index];
     if (original !== undefined && updated !== undefined) {
-      simplified[index] = disprovedNilGuardValue(source, original, updated);
+      simplified[index] = disprovedNilGuardValue(source, factory, original, updated);
     }
   }
   return simplified;
@@ -214,6 +195,7 @@ function simplifyDisprovedNilGuards(
 
 function disprovedNilGuardValue(
   source: TargetSourceProgram,
+  factory: TargetFactory,
   original: Node,
   updated: Node,
 ): Node {
@@ -221,7 +203,7 @@ function disprovedNilGuardValue(
     return updated;
   }
   const originalBinary = source.ast.as.AsBinaryExpression(original);
-  const updatedBinary = source.ast.as.AsBinaryExpression(updated);
+  const updatedBinary = factory.ast.as.AsBinaryExpression(updated);
   const left = originalBinary?.Left;
   const fallback = originalBinary?.Right;
   const fallbackType = fallback === undefined
@@ -232,7 +214,7 @@ function disprovedNilGuardValue(
     left === undefined ||
     fallbackType === undefined ||
     !source.semantics.forNode(fallback).types.isNever(fallbackType) ||
-    source.ast.operatorKindName(updated) !== "KindQuestionQuestionToken" ||
+    factory.ast.operatorKindName(updated) !== "KindQuestionQuestionToken" ||
     updatedBinary?.Left === undefined
   ) {
     return updated;
@@ -248,7 +230,7 @@ function disprovedNilGuardValue(
 }
 
 function lowerReferenceIdentityOperation(
-  factory: NodeFactory,
+  factory: TargetFactory,
   operation: PointerOperationFact,
   values: readonly Node[],
   runtimeAlias: GeneratedBindingName,
@@ -274,26 +256,24 @@ function lowerReferenceIdentityOperation(
   return undefined;
 }
 
-function strictIdentity(factory: NodeFactory, left: Node, right: Node): Node {
+function strictIdentity(factory: TargetFactory, left: Node, right: Node): Node {
   return requiredNode(
-    NewBinaryExpression(
-      factory,
+    factory.createBinaryExpression(
       undefined,
       left,
       undefined,
-      NewToken(factory, KindEqualsEqualsEqualsToken),
+      factory.createToken(KindEqualsEqualsEqualsToken),
       right,
     ),
     "direct object pointer identity",
   );
 }
 
-function mutableCell(factory: NodeFactory, initial: Node): Node {
+function mutableCell(factory: TargetFactory, initial: Node): Node {
   const value = requiredNode(
-    NewPropertyAssignment(
-      factory,
+    factory.createPropertyAssignment(
       undefined,
-      NewIdentifier(factory, "value"),
+      factory.createIdentifier("value"),
       undefined,
       undefined,
       initial,
@@ -301,22 +281,20 @@ function mutableCell(factory: NodeFactory, initial: Node): Node {
     "mutable pointer-cell value",
   );
   return requiredNode(
-    NewObjectLiteralExpression(
-      factory,
-      NodeFactory_NewNodeList(factory, [value]),
+    factory.createObjectLiteralExpression(
+      factory.createNodeList([value]),
       false,
     ),
     "mutable pointer cell",
   );
 }
 
-function cellValue(factory: NodeFactory, pointer: Node): Node {
+function cellValue(factory: TargetFactory, pointer: Node): Node {
   return requiredNode(
-    NewPropertyAccessExpression(
-      factory,
+    factory.createPropertyAccessExpression(
       pointer,
       undefined,
-      NewIdentifier(factory, "value"),
+      factory.createIdentifier("value"),
       0,
     ),
     "mutable pointer-cell value access",

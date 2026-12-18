@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pointerOperationFactKey } from "@tsonic/tsts";
-import type { PointerOperationFact } from "@tsonic/tsts";
+import type { PointerOperationFact } from "@tsoniclang/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,

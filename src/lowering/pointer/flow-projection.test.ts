@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pointerOperationFactKey } from "@tsonic/tsts";
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,
@@ -37,9 +37,9 @@ test("fuses an immediate projected-object read", () => {
   assert.equal(plan.optimizedProjectionReadCount, 1);
 
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
-  assert.equal(countArrowFunctions(fixture.source, lowered.sourceFile), 3);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countArrowFunctions(lowered.syntax, lowered.sourceFile), 3);
 });
 
 test("fuses an immediate projected-scalar read", () => {
@@ -75,9 +75,9 @@ storePointer(projectPointer<Storage, Box>(
   const plan = createFixturePointerFlowPlan(fixture.source);
   assert.equal(plan.optimizedProjectionStoreCount, 1);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "storePointer"), 0);
-  assert.equal(countArrowFunctions(fixture.source, lowered.sourceFile), 3);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "storePointer"), 0);
+  assert.equal(countArrowFunctions(lowered.syntax, lowered.sourceFile), 3);
 });
 
 test("keeps an identity-observed projection canonical", () => {
@@ -99,7 +99,7 @@ export const result = hashPointer(projected);
   assert.equal(plan.optimizedProjectionReadCount, 0);
   assert.equal(plan.optimizedProjectionStoreCount, 0);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 1);
 });
 
 test("keeps nonliteral projection callbacks canonical", () => {
@@ -121,7 +121,7 @@ export const result = loadPointer(projectPointer<Storage, Box>(
   const plan = createFixturePointerFlowPlan(fixture.source);
   assert.equal(plan.optimizedProjectionReadCount, 0);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 1);
 });
 
 test("keeps function-expression projection callbacks canonical", () => {
@@ -141,7 +141,7 @@ export const result = loadPointer(projectPointer<Storage, Box>(
   const plan = createFixturePointerFlowPlan(fixture.source);
   assert.equal(plan.optimizedProjectionReadCount, 0);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 1);
 });
 
 test("fuses a nullable projected read without moving observable work", () => {
@@ -161,7 +161,7 @@ export function read(source: Pointer<Storage> | undefined): number {
   const plan = createFixturePointerFlowPlan(fixture.source);
   assert.equal(plan.optimizedProjectionReadCount, 1);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 0);
 });
 
 test("does not erase a throwing guard around an immediate projection", () => {
@@ -181,9 +181,9 @@ export function write(source: Pointer<number> | undefined, next: () => string): 
 `);
   const plan = createFixturePointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "fail"), 2);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "next"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 2);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "fail"), 2);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "next"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 2);
   assert.equal(plan.optimizedProjectionReadCount, 0);
   assert.equal(plan.optimizedProjectionStoreCount, 0);
 });
@@ -205,7 +205,7 @@ export function write(source: Pointer<Storage> | undefined): void {
   const plan = createFixturePointerFlowPlan(fixture.source);
   assert.equal(plan.optimizedProjectionStoreCount, 0);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 1);
 });
 
 test("keeps generic possibly-null projected stores canonical", () => {
@@ -225,7 +225,7 @@ export function write<P extends Pointer<Storage> | undefined>(source: P): void {
   const plan = createFixturePointerFlowPlan(fixture.source);
   assert.equal(plan.optimizedProjectionStoreCount, 0);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 1);
 });
 
 test("keeps a stored projection live and canonical", () => {
@@ -248,11 +248,11 @@ export const result = loadPointer(projected).storage.value;
   assert.equal(plan.optimizedProjectionReadCount, 0);
   assert.equal(plan.optimizedProjectionStoreCount, 0);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 1);
 });
 
 function assertRepresentation(
-  source: Parameters<typeof visit>[0],
+  source: ReturnType<typeof checkedPointerFixture>["source"],
   plan: ClosedPointerFlowPlan,
   operationKind: PointerOperationFact["operation"],
   expected: ReturnType<ClosedPointerFlowPlan["representationFor"]>,
@@ -275,7 +275,7 @@ function countArrowFunctions(
 }
 
 function operationOfKind(
-  source: Parameters<typeof visit>[0],
+  source: ReturnType<typeof checkedPointerFixture>["source"],
   operationKind: PointerOperationFact["operation"],
 ): PointerOperationFact {
   let selected: PointerOperationFact | undefined;

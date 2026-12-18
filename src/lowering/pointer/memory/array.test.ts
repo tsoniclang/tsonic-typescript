@@ -25,9 +25,9 @@ for (const optimize of [false, true]) {
   test(`all addresses of one closed allocation retain its memory, optimize=${optimize}`, () => {
     const fixture = memoryFixture(body);
     const lowered = lowerMemoryFixture(fixture, optimize);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "arrayElementLocation"), 2);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "propertyLocation"), 0);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "nestedPropertyLocation"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "arrayElementLocation"), 2);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "propertyLocation"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "nestedPropertyLocation"), 0);
   });
 }
 

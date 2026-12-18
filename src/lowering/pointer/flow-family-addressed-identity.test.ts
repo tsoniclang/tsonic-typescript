@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pointerOperationFactKey } from "@tsonic/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,
@@ -61,10 +61,10 @@ export const result = [
     "loadPointer",
     "storePointer",
   ]) {
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, marker), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, marker), 0);
   }
   assert.equal(countCallsNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "$tsonicReplace",
   ), 1);

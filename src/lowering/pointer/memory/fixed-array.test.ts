@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
 import { readTsonicMemoryLayout, tsonicMemoryLayoutFactKey } from "@tsonic/source-core/facts";
 import { countCallsNamed, importModules, visit } from "../pointer.test-support.js";
 import { canonicalTypeScriptOptimizationProfile } from "../../profile.js";
@@ -32,9 +32,9 @@ for (const count of ["0", "2", "9007199254740993n"]) {
     assert.equal(arrays, 1);
     const lowered = lowerMemoryFixture(fixture);
     for (const name of ["memoryArrayLayout", "memoryLayout", "sizeOf", "alignOf", "identityLayout"]) {
-      assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, name), 0);
+      assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, name), 0);
     }
-    assert.deepEqual(importModules(fixture.source, lowered.sourceFile), []);
+    assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), []);
   });
 }
 
@@ -55,9 +55,9 @@ test("nested array and record metadata does not demand an executable record code
   `);
   const lowered = lowerMemoryFixture(fixture);
   for (const name of ["recordLayout", "recordField", "memoryArrayLayout", "sizeOf", "strideOf"]) {
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, name), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, name), 0);
   }
-  assert.deepEqual(importModules(fixture.source, lowered.sourceFile), []);
+  assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), []);
 });
 
 test("physical raw arrays retain an address descriptor rather than selecting a scalar codec", () => {
@@ -71,11 +71,11 @@ test("physical raw arrays retain an address descriptor rather than selecting a s
     export const raw = toRawPointer(addressOf(values), layout);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "arrayAddressLayout"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "uint32Layout"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "toRawPointer"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "memoryArrayLayout"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "identityLayout"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "arrayAddressLayout"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "uint32Layout"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "toRawPointer"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "memoryArrayLayout"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "identityLayout"), 0);
 });
 
 test("nested address descriptors retain each exact array layer", () => {
@@ -90,9 +90,9 @@ test("nested address descriptors retain each exact array layer", () => {
     }
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "arrayAddressLayout"), 2);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "uint32Layout"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "identityLayout"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "arrayAddressLayout"), 2);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "uint32Layout"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "identityLayout"), 0);
 });
 
 test("huge zero-sized address descriptors preserve bigint counts without allocating arrays", () => {
@@ -107,10 +107,10 @@ test("huge zero-sized address descriptors preserve bigint counts without allocat
     }
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "arrayAddressLayout"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "identityLayout"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "defaultValue"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "Array"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "arrayAddressLayout"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "identityLayout"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "defaultValue"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "Array"), 0);
 });
 
 test("renamed fixed-array imports erase through exact bindings, not marker spelling", () => {
@@ -122,8 +122,8 @@ test("renamed fixed-array imports erase through exact bindings, not marker spell
     export const result = sizeOf(values);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.deepEqual(importModules(fixture.source, lowered.sourceFile), []);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "inlineLayout"), 0);
+  assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), []);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "inlineLayout"), 0);
 });
 
 test("dropping an array child fact fails the real finalized observation join", () => {
@@ -136,7 +136,7 @@ test("dropping an array child fact fails the real finalized observation join", (
   const facts = fixture.source.sourceFacts;
   const source = { ...fixture.source, sourceFacts: {
     ...facts,
-    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsonic/tsts").ExtensionFactKey<T>): T | undefined {
+    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsoniclang/tsts").ExtensionFactKey<T>): T | undefined {
       if (Object.is(key, tsonicMemoryLayoutFactKey) && readTsonicMemoryLayout(facts, subject)?.kind === "value") return undefined;
       return facts.getFact(subject, key);
     },
@@ -159,7 +159,7 @@ test("dropping an array child fact also blocks address-only raw transport", () =
   const facts = fixture.source.sourceFacts;
   const source = { ...fixture.source, sourceFacts: {
     ...facts,
-    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsonic/tsts").ExtensionFactKey<T>): T | undefined {
+    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsoniclang/tsts").ExtensionFactKey<T>): T | undefined {
       if (Object.is(key, tsonicMemoryLayoutFactKey) && readTsonicMemoryLayout(facts, subject)?.kind === "value") return undefined;
       return facts.getFact(subject, key);
     },
@@ -186,7 +186,7 @@ test("metadata erasure retains a type import used by an ordinary public signatur
     export function retain(value: Result): Result { return value; }
   `, undefined, { "/src/result.ts": "export interface Result {}" });
   const lowered = lowerMemoryFixture(fixture);
-  assert.deepEqual(importModules(fixture.source, lowered.sourceFile), ["./result.js"]);
+  assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), ["./result.js"]);
 });
 
 test("metadata import closure examines local nodes instead of rescanning global symbol uses", () => {
@@ -238,8 +238,8 @@ test("an independently used array child retains its cross-file executable codec"
   let codecs = 0;
   for (const file of fixture.source.navigation.sourceFiles) {
     const lowered = prepared.transaction.lower(file);
-    codecs += countCallsNamed(fixture.source, lowered.sourceFile, "uint32Layout");
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "memoryArrayLayout"), 0);
+    codecs += countCallsNamed(prepared.transaction.syntax, lowered.sourceFile, "uint32Layout");
+    assert.equal(countCallsNamed(prepared.transaction.syntax, lowered.sourceFile, "memoryArrayLayout"), 0);
   }
   prepared.transaction.finish();
   assert.equal(codecs, 1);

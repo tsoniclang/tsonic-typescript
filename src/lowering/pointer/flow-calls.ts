@@ -1,5 +1,5 @@
-import type { Node } from "@tsonic/tsts";
-import { KindCallExpression } from "@tsonic/tsts/target-ast";
+import type { Node } from "@tsoniclang/tsts";
+import { KindCallExpression } from "@tsoniclang/tsts";
 
 import type { PointerCensus } from "./flow-census.js";
 import type {

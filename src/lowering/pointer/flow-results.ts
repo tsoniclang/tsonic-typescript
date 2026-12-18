@@ -1,12 +1,4 @@
-import type {
-  Node,
-  PointerOperationFact,
-  Type,
-} from "@tsonic/tsts";
-import type {
-  SourceFileSemantics,
-  TargetSourceProgram,
-} from "@tsonic/target-api/source";
+import type { Node, PointerOperationFact, Type } from "@tsoniclang/tsts";
 import {
   KindArrowFunction,
   KindCallExpression,
@@ -14,7 +6,11 @@ import {
   KindFunctionExpression,
   KindMethodDeclaration,
   KindReturnStatement,
-} from "@tsonic/tsts/target-ast";
+} from "@tsoniclang/tsts";
+import type {
+  SourceFileSemantics,
+  TargetSourceProgram,
+} from "@tsonic/target-api/source";
 
 import type { TargetProgramIndex } from "../program-index.js";
 import type { PointerCensus } from "./flow-census.js";

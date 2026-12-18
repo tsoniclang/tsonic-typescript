@@ -1,5 +1,9 @@
-import { pointerFactKey, rawPointerFactKey, providerVirtualDeclarationFactKey } from "@tsonic/tsts";
-import type { Node, Type } from "@tsonic/tsts";
+import type { Node, Type } from "@tsoniclang/tsts";
+import {
+  pointerFactKey,
+  providerVirtualDeclarationFactKey,
+  rawPointerFactKey,
+} from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import { readTsonicMemoryType, tsonicCoreTypesModule, tsonicCoreProviderVersion, tsonicCoreVirtualModulesProviderId } from "@tsonic/source-core/facts";
 import type { TsonicMemoryLayoutFact, TsonicMemoryTypeIdentity } from "@tsonic/source-core/facts";

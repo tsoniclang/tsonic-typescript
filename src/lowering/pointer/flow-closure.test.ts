@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  pointerFactKey,
-  pointerOperationFactKey,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  PointerOperationFact,
-} from "@tsonic/tsts";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
 import {
   KindArrowFunction,
   KindCallExpression,
@@ -19,7 +12,9 @@ import {
   KindReturnStatement,
   KindTypeReference,
   KindVariableDeclaration,
-} from "@tsonic/tsts/target-ast";
+  pointerFactKey,
+  pointerOperationFactKey,
+} from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,
@@ -287,8 +282,8 @@ export const result = read(pointer) + 1;
   for (const operation of pointerOperations(fixture.source)) {
     assert.equal(plan.representationFor(operation.call), "direct-snapshot");
   }
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "panic"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "panic"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("removes a nil guard only from a checked nonnullable pointer operand", () => {
@@ -305,8 +300,8 @@ export const result = read(pointer) + 1;
   const plan = createFixturePointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
 
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "panic"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "panic"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("bounds the complete pointer planner by deterministic work", () => {

@@ -1,13 +1,5 @@
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
+import type { Node, PointerOperationFact, TargetFactory } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  AsElementAccessExpression,
-  AsPropertyAccessExpression,
-  IsElementAccessExpression,
-  IsPropertyAccessExpression,
-  NewStringLiteral,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
 
 import type { FinalNodeLookup } from "../final-nodes.js";
 
@@ -19,7 +11,7 @@ import { runtimeMemoryLayout } from "./memory/rewrite.js";
 
 export function lowerAddressOf(
   source: TargetSourceProgram,
-  factory: NodeFactory,
+  factory: TargetFactory,
   operation: Extract<PointerOperationFact, { readonly operation: "address-of" }>,
   updatedStorage: Node,
   plan: PointerLoweringPlan,
@@ -34,8 +26,8 @@ export function lowerAddressOf(
     }
     return locationBindingExpression(factory, binding);
   }
-  const property = IsPropertyAccessExpression(updatedStorage)
-    ? AsPropertyAccessExpression(updatedStorage)
+  const property = factory.ast.is.IsPropertyAccessExpression(updatedStorage)
+    ? factory.ast.as.AsPropertyAccessExpression(updatedStorage)
     : undefined;
   if (property !== undefined) {
     if (!source.ast.is.IsPropertyAccessExpression(operation.storageExpression)) {
@@ -77,14 +69,14 @@ export function lowerAddressOf(
       [
         parentLocation ?? property.Expression,
         requiredNode(
-          NewStringLiteral(factory, source.ast.text(originalProperty.name), 0),
+          factory.createStringLiteral(source.ast.text(originalProperty.name), 0),
           "addressed property name",
         ),
       ],
     );
   }
-  const element = IsElementAccessExpression(updatedStorage)
-    ? AsElementAccessExpression(updatedStorage)
+  const element = factory.ast.is.IsElementAccessExpression(updatedStorage)
+    ? factory.ast.as.AsElementAccessExpression(updatedStorage)
     : undefined;
   if (element !== undefined) {
     if (!source.ast.is.IsElementAccessExpression(operation.storageExpression)) {
@@ -137,7 +129,7 @@ export function lowerAddressOf(
 
 function lowerValueParentLocation(
   source: TargetSourceProgram,
-  factory: NodeFactory,
+  factory: TargetFactory,
   original: Node | undefined,
   updated: Node,
   plan: PointerLoweringPlan,
@@ -166,8 +158,8 @@ function lowerValueParentLocation(
   }
   if (source.ast.is.IsPropertyAccessExpression(original)) {
     const originalProperty = source.ast.as.AsPropertyAccessExpression(original);
-    const updatedProperty = IsPropertyAccessExpression(updated)
-      ? AsPropertyAccessExpression(updated)
+    const updatedProperty = factory.ast.is.IsPropertyAccessExpression(updated)
+      ? factory.ast.as.AsPropertyAccessExpression(updated)
       : undefined;
     if (
       originalProperty?.Expression === undefined ||
@@ -187,7 +179,7 @@ function lowerValueParentLocation(
       finalNodes,
     );
     const key = requiredNode(
-      NewStringLiteral(factory, source.ast.text(originalProperty.name), 0),
+      factory.createStringLiteral(source.ast.text(originalProperty.name), 0),
       "addressed value path segment",
     );
     return runtimeCall(
@@ -202,8 +194,8 @@ function lowerValueParentLocation(
     return undefined;
   }
   const originalElement = source.ast.as.AsElementAccessExpression(original);
-  const updatedElement = IsElementAccessExpression(updated)
-    ? AsElementAccessExpression(updated)
+  const updatedElement = factory.ast.is.IsElementAccessExpression(updated)
+    ? factory.ast.as.AsElementAccessExpression(updated)
     : undefined;
   if (
     originalElement?.Expression === undefined ||

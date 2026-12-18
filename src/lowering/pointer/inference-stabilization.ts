@@ -1,16 +1,4 @@
-import type { Node, PointerOperationFact, SourceFile } from "@tsonic/tsts";
-import {
-  AsPropertyAccessExpression,
-  AsVariableDeclaration,
-  IsIdentifier,
-  IsPropertyAccessExpression,
-  IsVariableDeclaration,
-  NewIndexedAccessTypeNode,
-  NewLiteralTypeNode,
-  NewStringLiteral,
-  NodeFactory_UpdateVariableDeclaration,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { Node, PointerOperationFact, SourceFile, TargetFactory } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { FinalNodeLookup } from "../final-nodes.js";
@@ -45,24 +33,24 @@ export function planPointerInferenceStabilizations(
       continue;
     }
     const propertyNode = source.ast.parent(operation.call);
-    if (propertyNode === undefined || !IsPropertyAccessExpression(propertyNode)) {
+    if (propertyNode === undefined || !source.ast.is.IsPropertyAccessExpression(propertyNode)) {
       continue;
     }
-    const property = AsPropertyAccessExpression(propertyNode);
+    const property = source.ast.as.AsPropertyAccessExpression(propertyNode);
     const propertyNameNode = property?.name;
     if (
       property === undefined ||
       property.Expression !== operation.call ||
       propertyNameNode === undefined ||
-      !IsIdentifier(propertyNameNode)
+      !source.ast.is.IsIdentifier(propertyNameNode)
     ) {
       continue;
     }
     const declarationNode = source.ast.parent(propertyNode);
-    if (declarationNode === undefined || !IsVariableDeclaration(declarationNode)) {
+    if (declarationNode === undefined || !source.ast.is.IsVariableDeclaration(declarationNode)) {
       continue;
     }
-    const declaration = AsVariableDeclaration(declarationNode);
+    const declaration = source.ast.as.AsVariableDeclaration(declarationNode);
     if (
       declaration === undefined ||
       declaration.Initializer !== propertyNode ||
@@ -104,7 +92,7 @@ export function planPointerInferenceStabilizations(
 }
 
 export function applyPointerInferenceStabilization(
-  factory: NodeFactory,
+  factory: TargetFactory,
   original: Node,
   updated: Node,
   stabilization: PointerInferenceStabilization,
@@ -115,13 +103,14 @@ export function applyPointerInferenceStabilization(
       "pointer inference stabilization belongs to another declaration",
     );
   }
-  const originalDeclaration = AsVariableDeclaration(original);
-  const updatedDeclaration = AsVariableDeclaration(updated);
+  const originalDeclaration = factory.ast.as.AsVariableDeclaration(original);
+  const updatedDeclaration = factory.ast.as.AsVariableDeclaration(updated);
   const pointeeType = finalNodes.forOriginal(stabilization.pointeeTypeNode);
   if (
     originalDeclaration === undefined ||
     updatedDeclaration === undefined ||
     originalDeclaration.Type !== undefined ||
+    updatedDeclaration.name === undefined ||
     updatedDeclaration.Type !== undefined ||
     updatedDeclaration.Initializer === undefined ||
     pointeeType === undefined
@@ -130,25 +119,23 @@ export function applyPointerInferenceStabilization(
       "pointer inference stabilization lost its exact declaration shape",
     );
   }
-  const propertyLiteral = NewStringLiteral(
-    factory,
+  const propertyLiteral = factory.createStringLiteral(
     stabilization.propertyName,
     0,
   );
   const indexType = propertyLiteral === undefined
     ? undefined
-    : NewLiteralTypeNode(factory, propertyLiteral);
+    : factory.createLiteralTypeNode(propertyLiteral);
   const typeNode = indexType === undefined
     ? undefined
-    : NewIndexedAccessTypeNode(factory, pointeeType, indexType);
+    : factory.createIndexedAccessTypeNode(pointeeType, indexType);
   if (typeNode === undefined) {
     throw new PointerLoweringError(
       "pointer inference stabilization could not construct its indexed type",
     );
   }
-  const rewritten = NodeFactory_UpdateVariableDeclaration(
-    factory,
-    updatedDeclaration,
+  const rewritten = factory.updateVariableDeclaration(
+    updatedDeclaration.node,
     updatedDeclaration.name,
     updatedDeclaration.ExclamationToken,
     typeNode,

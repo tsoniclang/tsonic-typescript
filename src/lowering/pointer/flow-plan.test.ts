@@ -1,20 +1,9 @@
+import { createTargetAst } from "@tsoniclang/tsts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  pointerOperationFactKey,
-} from "@tsonic/tsts";
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
-import {
-  AsParameterDeclaration,
-  AsTypeReferenceNode,
-  IsFunctionDeclaration,
-  IsObjectLiteralExpression,
-  IsPropertyAccessExpression,
-  IsParenthesizedExpression,
-  NewParenthesizedExpression,
-  transformTargetSourceFile,
-} from "@tsonic/tsts/target-ast";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import { createFinalNodeJournal } from "../final-nodes.js";
@@ -95,18 +84,18 @@ export const result = read(pointer) + 1;
 `);
   const plan = createClosedPointerFlowPlan(fixture.source);
   const result = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  const read = findNode(fixture.source, result.sourceFile, (node) =>
-    IsFunctionDeclaration(node) && fixture.source.ast.text(
-      fixture.source.ast.name(node),
+  const read = findNode(result.syntax, result.sourceFile, (node) =>
+    result.syntax.ast.is.IsFunctionDeclaration(node) && result.syntax.ast.text(
+      result.syntax.ast.name(node),
     ) === "read"
   );
-  const parameter = AsParameterDeclaration(fixture.source.ast.parameters(read)[0]);
+  const parameter = result.syntax.ast.as.AsParameterDeclaration(result.syntax.ast.parameters(read)[0]);
 
   assert.equal(result.runtimeAlias, undefined);
-  assert.deepEqual(importModules(fixture.source, result.sourceFile), []);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "loadPointer"), 0);
-  assert.equal(fixture.source.ast.kindName(parameter?.Type), "KindNumberKeyword");
+  assert.deepEqual(importModules(result.syntax, result.sourceFile), []);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "loadPointer"), 0);
+  assert.equal(result.syntax.ast.kindName(parameter?.Type), "KindNumberKeyword");
 });
 
 test("emits alias-preserving mutation as one minimal scalar cell", () => {
@@ -120,15 +109,15 @@ export const result = loadPointer(pointer);
   const plan = createClosedPointerFlowPlan(fixture.source);
   const result = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const pointer = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "pointer",
   );
 
   assert.equal(result.runtimeAlias, undefined);
-  assert.equal(fixture.source.ast.kindName(pointer.Type), "KindTypeLiteral");
-  assert.equal(countNodes(fixture.source, result.sourceFile, IsObjectLiteralExpression), 1);
-  assert.equal(countNodes(fixture.source, result.sourceFile, IsPropertyAccessExpression), 2);
+  assert.equal(result.syntax.ast.kindName(pointer.Type), "KindTypeLiteral");
+  assert.equal(countNodes(result.syntax, result.sourceFile, result.syntax.ast.is.IsObjectLiteralExpression), 1);
+  assert.equal(countNodes(result.syntax, result.sourceFile, result.syntax.ast.is.IsPropertyAccessExpression), 2);
 });
 
 test("emits a closed object flow as the object reference itself", () => {
@@ -141,18 +130,18 @@ export const result = loadPointer(pointer).value;
   const plan = createClosedPointerFlowPlan(fixture.source);
   const result = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const pointer = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "pointer",
   );
 
   assert.equal(result.runtimeAlias, undefined);
   assert.equal(
-    fixture.source.ast.text(AsTypeReferenceNode(pointer.Type)?.TypeName),
+    result.syntax.ast.text(result.syntax.ast.as.AsTypeReferenceNode(pointer.Type)?.TypeName),
     "Box",
   );
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "loadPointer"), 0);
 });
 
 test("falls back for identity-observed and potentially nil flows", () => {
@@ -399,7 +388,8 @@ export const result = loadPointer(pointer);
     createMemoryProgramPlan(fixture.source, program, programNames),
   );
   let composedRewrites = 0;
-  const transformed = transformTargetSourceFile(
+  const syntax = createTargetAst(fixture.source.ast);
+  const transformed = syntax.transform(
     fixture.sourceFile,
     (original, updated, factory) => {
       const rewritten = session.rewrite(original, updated, factory);
@@ -414,7 +404,7 @@ export const result = loadPointer(pointer);
         composedRewrites += 1;
         return finalNodes.record(
           original,
-          NewParenthesizedExpression(factory, rewritten),
+          factory.createParenthesizedExpression(rewritten),
         );
       }
       return finalNodes.record(original, rewritten);
@@ -426,13 +416,13 @@ export const result = loadPointer(pointer);
   );
   const result = session.finish(transformed);
   const pointer = variableDeclarationNamed(
-    fixture.source,
+    syntax,
     result.sourceFile,
     "pointer",
   );
 
   assert.equal(composedRewrites, 1);
-  assert.ok(IsParenthesizedExpression(pointer.Initializer));
+  assert.ok(syntax.ast.is.IsParenthesizedExpression(pointer.Initializer));
   assert.throws(() => session.finish(transformed), /sealed twice/u);
 });
 
@@ -549,7 +539,7 @@ function pointerOperations(source: TargetSourceProgram) {
 }
 
 function findNode(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   predicate: (node: Node) => boolean,
 ): Node {
@@ -564,7 +554,7 @@ function findNode(
 }
 
 function countNodes(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   predicate: (node: Node | undefined) => boolean,
 ): number {

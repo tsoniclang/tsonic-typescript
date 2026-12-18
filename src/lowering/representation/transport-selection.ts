@@ -1,6 +1,6 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { KindCallExpression } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import { KindCallExpression } from "@tsonic/tsts/target-ast";
 
 import type { PointerPlanningLedger } from "../pointer/planning-ledger.js";
 import type { TargetProgramIndex } from "../program-index.js";
@@ -190,7 +190,7 @@ function collectNamespaceModules(
 ): ReadonlyMap<SourceFile, ReadonlyMap<string, ReadonlySet<string>>> {
   const result = new Map<SourceFile, Map<string, Set<string>>>();
   for (const sourceFile of source.navigation.sourceFiles) {
-    for (const statement of sourceFile.Statements?.Nodes ?? []) {
+    for (const statement of source.ast.statements(sourceFile)) {
       ledger.record("flow-census");
       if (!source.ast.is.IsImportDeclaration(statement)) {
         continue;

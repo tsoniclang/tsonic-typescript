@@ -1,12 +1,4 @@
-import type { Node } from "@tsonic/tsts";
-import {
-  AsConstructorDeclaration,
-  AsParameterDeclaration,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateConstructorDeclaration,
-  NodeFactory_UpdateParameterDeclaration,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { AstReader, Node, TargetFactory } from "@tsoniclang/tsts";
 
 import type { FinalNodeLookup } from "../../final-nodes.js";
 import type { GeneratedBindingName } from "../../generated-names.js";
@@ -33,7 +25,7 @@ export function createCanonicalPointerKeyMapConsumption(): CanonicalPointerKeyMa
 }
 
 export function rewriteCanonicalPointerKeyMapNode(
-  factory: NodeFactory,
+  factory: TargetFactory,
   original: Node,
   updated: Node,
   rewrite: CanonicalPointerKeyMapRewrite,
@@ -102,21 +94,21 @@ export function assertCanonicalPointerKeyMapConsumption(
 }
 
 function rewriteConstructor(
-  factory: NodeFactory,
+  factory: TargetFactory,
   updated: Node,
   plan: CanonicalPointerKeyMapPlan,
   runtimeAlias: GeneratedBindingName,
 ): Node {
-  const constructor = AsConstructorDeclaration(updated);
+  const constructor = factory.ast.as.AsConstructorDeclaration(updated);
   const parameters = [...(constructor?.Parameters?.Nodes ?? [])];
-  const storageIndex = sourceParameterIndex(plan);
+  const storageIndex = sourceParameterIndex(factory.ast, plan);
   const storageParameter = parameters[storageIndex];
-  const parsedStorage = AsParameterDeclaration(storageParameter);
-  const shape = storageShape(parsedStorage?.Type);
+  const parsedStorage = factory.ast.as.AsParameterDeclaration(storageParameter);
+  const shape = storageShape(factory.ast, parsedStorage?.Type);
   if (
     constructor === undefined ||
     storageParameter === undefined ||
-    parsedStorage === undefined ||
+    parsedStorage?.name === undefined ||
     shape === undefined
   ) {
     throw new PointerLoweringError(
@@ -124,9 +116,8 @@ function rewriteConstructor(
     );
   }
   parameters[storageIndex] = requiredNode(
-    NodeFactory_UpdateParameterDeclaration(
-      factory,
-      parsedStorage,
+    factory.updateParameterDeclaration(
+      parsedStorage.node,
       parsedStorage.modifiers,
       parsedStorage.DotDotDotToken,
       parsedStorage.name,
@@ -143,12 +134,11 @@ function rewriteConstructor(
     "canonical pointer-key map storage parameter",
   );
   return requiredNode(
-    NodeFactory_UpdateConstructorDeclaration(
-      factory,
-      constructor,
+    factory.updateConstructorDeclaration(
+      constructor.node,
       constructor.modifiers,
       constructor.TypeParameters,
-      NodeFactory_NewNodeList(factory, parameters),
+      factory.createNodeList(parameters),
       constructor.Type,
       constructor.FullSignature,
       constructor.Body,
@@ -158,11 +148,11 @@ function rewriteConstructor(
 }
 
 function rewriteStorageConstruction(
-  factory: NodeFactory,
+  factory: TargetFactory,
   updated: Node,
   runtimeAlias: GeneratedBindingName,
 ): Node {
-  const entryTypes = constructedEntry(updated);
+  const entryTypes = constructedEntry(factory.ast, updated);
   if (entryTypes === undefined) {
     throw new PointerLoweringError(
       "canonical pointer-key map construction lost its exact bucket shape",
@@ -177,13 +167,13 @@ function rewriteStorageConstruction(
 }
 
 function rewriteStorageAliasType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   original: Node,
   plan: CanonicalPointerKeyMapPlan,
   runtimeAlias: GeneratedBindingName,
   finalNodes: FinalNodeLookup,
 ): Node {
-  const undefinedType = storageShape(original)?.undefinedType;
+  const undefinedType = storageShape(factory.ast, original)?.undefinedType;
   if (undefinedType === undefined) {
     throw new PointerLoweringError(
       "canonical pointer-key map alias lost its storage type",
@@ -210,8 +200,8 @@ function rewriteStorageAliasType(
   );
 }
 
-function sourceParameterIndex(plan: CanonicalPointerKeyMapPlan): number {
-  const constructor = AsConstructorDeclaration(plan.constructorDeclaration);
+function sourceParameterIndex(ast: AstReader, plan: CanonicalPointerKeyMapPlan): number {
+  const constructor = ast.as.AsConstructorDeclaration(plan.constructorDeclaration);
   const index = constructor?.Parameters?.Nodes.indexOf(plan.storageParameter) ?? -1;
   if (index < 0) {
     throw new PointerLoweringError(

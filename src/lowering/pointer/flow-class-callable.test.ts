@@ -41,7 +41,7 @@ test("an installed function contributes no instance slot to addressed replacemen
   for (const lowered of [owner, implementation]) {
     assert.equal(lowered.runtimeAlias, undefined);
     for (const name of ["addressOf", "loadPointer", "storePointer"]) {
-      assert.equal(countCallsNamed(source, lowered.sourceFile, name), 0);
+      assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, name), 0);
     }
   }
 });

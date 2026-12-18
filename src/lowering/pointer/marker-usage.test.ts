@@ -29,10 +29,10 @@ export { addressOf as address, loadPointer as load } from "./markers.js";
 
   assert.equal(index.operationCount, 2);
   assert.equal(index.pointerTypeCount, 1);
-  assert.deepEqual(moduleSpecifiers(fixture.source, index.sourceFile), [
+  assert.deepEqual(moduleSpecifiers(index.syntax, index.sourceFile), [
     "@tsonic/typescript-runtime",
   ]);
-  assert.deepEqual(moduleSpecifiers(fixture.source, barrel.sourceFile), []);
+  assert.deepEqual(moduleSpecifiers(barrel.syntax, barrel.sourceFile), []);
 });
 
 test("rejects first-class pointer marker values without an exact operation", () => {

@@ -1,5 +1,5 @@
-import { providerVirtualDeclarationFactKey } from "@tsonic/tsts";
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { providerVirtualDeclarationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import { readTsonicDataLayout } from "@tsonic/source-core/facts";
 import { PointerLoweringError } from "../diagnostic.js";

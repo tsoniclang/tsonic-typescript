@@ -1,19 +1,15 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Kind, Node, SourceFile } from "@tsoniclang/tsts";
+import {
+  KindElementAccessExpression,
+  KindIdentifier,
+  KindPropertyAccessExpression,
+  NodeFlagsConst,
+} from "@tsoniclang/tsts";
 import { sourceBindingWriteAtReference } from "@tsonic/target-api/source";
 import type {
   SourceBindingWrite,
   TargetSourceProgram,
 } from "@tsonic/target-api/source";
-import {
-  AsVariableDeclarationList,
-  IsVariableDeclarationList,
-  IsVariableStatement,
-  NodeFlagsConst,
-  KindElementAccessExpression,
-  KindIdentifier,
-  KindPropertyAccessExpression,
-  type Kind,
-} from "@tsonic/tsts/target-ast";
 import type {
   TargetProgramIndex,
   TargetProgramIndexSelection,
@@ -70,14 +66,14 @@ export function unwrittenConstStatement(
     return undefined;
   }
   const listNode = source.ast.parent(binding);
-  if (!IsVariableDeclarationList(listNode)) {
+  if (!source.ast.is.IsVariableDeclarationList(listNode)) {
     return undefined;
   }
-  const list = AsVariableDeclarationList(listNode);
+  const list = source.ast.as.AsVariableDeclarationList(listNode);
   const statement = source.ast.parent(listNode);
   return list !== undefined &&
     (list.Flags & NodeFlagsConst) !== 0 &&
-    IsVariableStatement(statement) ? statement : undefined;
+    source.ast.is.IsVariableStatement(statement) ? statement : undefined;
 }
 
 export function createTargetProgramIndex(

@@ -1,12 +1,5 @@
-import {
-  pointerFactKey,
-  rawPointerFactKey,
-  sourceMarkerFactKey,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  SourceMarkerFact,
-} from "@tsonic/tsts";
+import type { Node, SourceMarkerFact } from "@tsoniclang/tsts";
+import { pointerFactKey, rawPointerFactKey, sourceMarkerFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import { PointerLoweringError } from "./diagnostic.js";
@@ -23,13 +16,14 @@ export interface ExactPointerSelection {
 export function planPointerMarkerUsage(
   source: TargetSourceProgram,
   nodes: readonly Node[],
-  selectedRoots: readonly Node[],
+  selectedRoots: ReadonlyMap<Node, Node>,
 ): PointerMarkerUsagePlan {
   const selectedOccurrences = new Set<Node>();
   const selectedNamespaceBindings = new Set<Node>();
   const selectedNamespaceReceivers = new Set<Node>();
 
-  for (const root of selectedRoots) {
+  for (const [operation, root] of selectedRoots) {
+    selectedOccurrences.add(operation);
     const selections = exactPointerSelections(source, root);
     for (const selection of selections) {
       selectedOccurrences.add(selection.node);

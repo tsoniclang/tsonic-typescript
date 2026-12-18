@@ -1,4 +1,4 @@
-import type { Node } from "@tsonic/tsts";
+import type { Node, TargetFactory } from "@tsoniclang/tsts";
 import {
   KindColonToken,
   KindEqualsEqualsEqualsToken,
@@ -6,36 +6,17 @@ import {
   KindQuestionToken,
   KindThisKeyword,
   KindUndefinedKeyword,
-  NewBinaryExpression,
-  NewBlock,
-  NewCallExpression,
-  NewConditionalExpression,
-  NewExpressionStatement,
-  NewIdentifier,
-  NewKeywordExpression,
-  NewKeywordTypeNode,
-  NewNumericLiteral,
-  NewPropertyAccessExpression,
-  NewPropertySignatureDeclaration,
-  NewToken,
-  NewUnionTypeNode,
-  NewVariableDeclaration,
-  NewVariableDeclarationList,
-  NewVariableStatement,
-  NodeFactory_NewNodeList,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+} from "@tsoniclang/tsts";
 
 import { PointerLoweringError } from "../diagnostic.js";
 
 export function propertySignature(
-  factory: NodeFactory,
+  factory: TargetFactory,
   name: string,
   type: Node,
 ): Node {
   return required(
-    NewPropertySignatureDeclaration(
-      factory,
+    factory.createPropertySignatureDeclaration(
       undefined,
       identifier(factory, name),
       undefined,
@@ -47,15 +28,14 @@ export function propertySignature(
 }
 
 export function variable(
-  factory: NodeFactory,
+  factory: TargetFactory,
   flags: number,
   name: string,
   type: Node | undefined,
   initializer: Node,
 ): Node {
   const declaration = required(
-    NewVariableDeclaration(
-      factory,
+    factory.createVariableDeclaration(
       identifier(factory, name),
       undefined,
       type,
@@ -64,32 +44,30 @@ export function variable(
     `canonical pointer-map variable ${name}`,
   );
   const list = required(
-    NewVariableDeclarationList(
-      factory,
-      NodeFactory_NewNodeList(factory, [declaration]),
+    factory.createVariableDeclarationList(
+      factory.createNodeList([declaration]),
       flags,
     ),
     `canonical pointer-map variable list ${name}`,
   );
   return required(
-    NewVariableStatement(factory, undefined, list),
+    factory.createVariableStatement(undefined, list),
     `canonical pointer-map variable statement ${name}`,
   );
 }
 
 export function call(
-  factory: NodeFactory,
+  factory: TargetFactory,
   receiver: Node,
   name: string,
   arguments_: readonly Node[],
 ): Node {
   return required(
-    NewCallExpression(
-      factory,
+    factory.createCallExpression(
       property(factory, receiver, name),
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, [...arguments_]),
+      factory.createNodeList([...arguments_]),
       0,
     ),
     `canonical pointer-map call ${name}`,
@@ -97,13 +75,12 @@ export function call(
 }
 
 export function property(
-  factory: NodeFactory,
+  factory: TargetFactory,
   receiver: Node,
   name: string,
 ): Node {
   return required(
-    NewPropertyAccessExpression(
-      factory,
+    factory.createPropertyAccessExpression(
       receiver,
       undefined,
       identifier(factory, name),
@@ -113,11 +90,11 @@ export function property(
   );
 }
 
-export function thisProperty(factory: NodeFactory, name: string): Node {
+export function thisProperty(factory: TargetFactory, name: string): Node {
   return property(
     factory,
     required(
-      NewKeywordExpression(factory, KindThisKeyword),
+      factory.createKeywordExpression(KindThisKeyword),
       "canonical pointer-map this expression",
     ),
     name,
@@ -125,34 +102,33 @@ export function thisProperty(factory: NodeFactory, name: string): Node {
 }
 
 export function assignment(
-  factory: NodeFactory,
+  factory: TargetFactory,
   left: Node,
   right: Node,
 ): Node {
   return binary(factory, left, KindEqualsToken, right);
 }
 
-function equals(factory: NodeFactory, left: Node, right: Node): Node {
+function equals(factory: TargetFactory, left: Node, right: Node): Node {
   return binary(factory, left, KindEqualsEqualsEqualsToken, right);
 }
 
-export function isUndefined(factory: NodeFactory, value: Node): Node {
+export function isUndefined(factory: TargetFactory, value: Node): Node {
   return equals(factory, value, undefinedExpression(factory));
 }
 
 function binary(
-  factory: NodeFactory,
+  factory: TargetFactory,
   left: Node,
   operator: number,
   right: Node,
 ): Node {
   return required(
-    NewBinaryExpression(
-      factory,
+    factory.createBinaryExpression(
       undefined,
       left,
       undefined,
-      NewToken(factory, operator),
+      factory.createToken(operator),
       right,
     ),
     "canonical pointer-map binary expression",
@@ -160,18 +136,17 @@ function binary(
 }
 
 export function conditional(
-  factory: NodeFactory,
+  factory: TargetFactory,
   condition: Node,
   whenTrue: Node,
   whenFalse: Node,
 ): Node {
   return required(
-    NewConditionalExpression(
-      factory,
+    factory.createConditionalExpression(
       condition,
-      NewToken(factory, KindQuestionToken),
+      factory.createToken(KindQuestionToken),
       whenTrue,
-      NewToken(factory, KindColonToken),
+      factory.createToken(KindColonToken),
       whenFalse,
     ),
     "canonical pointer-map conditional expression",
@@ -179,52 +154,52 @@ export function conditional(
 }
 
 export function expressionStatement(
-  factory: NodeFactory,
+  factory: TargetFactory,
   expression: Node,
 ): Node {
   return required(
-    NewExpressionStatement(factory, expression),
+    factory.createExpressionStatement(expression),
     "canonical pointer-map expression statement",
   );
 }
 
 export function block(
-  factory: NodeFactory,
+  factory: TargetFactory,
   statements: readonly Node[],
 ): Node {
   return required(
-    NewBlock(factory, NodeFactory_NewNodeList(factory, [...statements]), true),
+    factory.createBlock(factory.createNodeList([...statements]), true),
     "canonical pointer-map block",
   );
 }
 
-export function unionType(factory: NodeFactory, types: readonly Node[]): Node {
+export function unionType(factory: TargetFactory, types: readonly Node[]): Node {
   return required(
-    NewUnionTypeNode(factory, NodeFactory_NewNodeList(factory, [...types])),
+    factory.createUnionTypeNode(factory.createNodeList([...types])),
     "canonical pointer-map union type",
   );
 }
 
-export function undefinedType(factory: NodeFactory): Node {
+export function undefinedType(factory: TargetFactory): Node {
   return required(
-    NewKeywordTypeNode(factory, KindUndefinedKeyword),
+    factory.createKeywordTypeNode(KindUndefinedKeyword),
     "canonical pointer-map undefined type",
   );
 }
 
-export function undefinedExpression(factory: NodeFactory): Node {
+export function undefinedExpression(factory: TargetFactory): Node {
   return identifier(factory, "undefined");
 }
 
-export function numeric(factory: NodeFactory, text: string): Node {
+export function numeric(factory: TargetFactory, text: string): Node {
   return required(
-    NewNumericLiteral(factory, text, 0),
+    factory.createNumericLiteral(text, 0),
     `canonical pointer-map numeric ${text}`,
   );
 }
 
-export function identifier(factory: NodeFactory, text: string): Node {
-  return required(NewIdentifier(factory, text), `identifier ${text}`);
+export function identifier(factory: TargetFactory, text: string): Node {
+  return required(factory.createIdentifier(text), `identifier ${text}`);
 }
 
 export function required<T>(value: T | undefined, subject: string): T {

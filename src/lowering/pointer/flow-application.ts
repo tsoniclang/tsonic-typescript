@@ -1,4 +1,4 @@
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
 
 import type {
   ClosedPointerFlowPlan,

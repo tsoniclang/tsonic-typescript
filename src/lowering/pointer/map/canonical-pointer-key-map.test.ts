@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Node } from "@tsonic/tsts";
-import {
-  AsNewExpression,
-  AsPropertyAccessExpression,
-  IsClassDeclaration,
-  IsMethodDeclaration,
-  IsNewExpression,
-  IsPropertyAccessExpression,
-} from "@tsonic/tsts/target-ast";
+import type { Node } from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,
@@ -26,21 +18,21 @@ test("contracts exact canonical pointer-key map storage", () => {
 
   assert.equal(plan.optimizedPointerKeyMapCount, 1);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashLocation"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "sameLocation"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashLocation"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "sameLocation"), 0);
   assert.deepEqual(
-    classNames(fixture.source, lowered.sourceFile).filter((name) =>
+    classNames(lowered.syntax, lowered.sourceFile).filter((name) =>
       name.startsWith("$PointerMapStorage")
     ),
     [],
   );
-  assertRuntimeIndex(fixture.source, lowered.sourceFile, lowered.runtimeAlias);
-  const pointerMap = classNamed(fixture.source, lowered.sourceFile, "PointerMap");
+  assertRuntimeIndex(lowered.syntax, lowered.sourceFile, lowered.runtimeAlias);
+  const pointerMap = classNamed(lowered.syntax, lowered.sourceFile, "PointerMap");
   assert.ok(pointerMap !== undefined);
-  assert.equal(methodNames(fixture.source, pointerMap).includes("find"), false);
-  assert.equal(countKindNamed(fixture.source, pointerMap, "KindForOfStatement"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "insert"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "splice"), 0);
+  assert.equal(methodNames(lowered.syntax, pointerMap).includes("find"), false);
+  assert.equal(countKindNamed(lowered.syntax, pointerMap, "KindForOfStatement"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "insert"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "splice"), 0);
 });
 
 test("a type-only imported entry binds the same recursive declaration at every storage site", () => {
@@ -53,7 +45,7 @@ test("a type-only imported entry binds the same recursive declaration at every s
   const plan = createFixturePointerFlowPlan(fixture.source);
   assert.equal(plan.optimizedPointerKeyMapCount, 1);
   const result = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assertRuntimeIndex(fixture.source, result.sourceFile, result.runtimeAlias);
+  assertRuntimeIndex(result.syntax, result.sourceFile, result.runtimeAlias);
   const external = checkedPointerFixture(input, {
     "/src/node_modules/@gotots/runtime/map.d.ts": "export " + declaration,
   }, { noUncheckedIndexedAccess: true });
@@ -108,11 +100,11 @@ export const table: Buckets = new Map<number, [number, string][]>();
   visit(source, sourceFile, (node) => {
     if (source.ast.is.IsTypeAliasDeclaration(node)) {
       const type = source.ast.as.AsTypeAliasDeclaration(node)?.Type;
-      assert.ok(type !== undefined && storageShape(type) === undefined);
+      assert.ok(type !== undefined && storageShape(source.ast, type) === undefined);
       inspected++;
     }
-    if (IsNewExpression(node)) {
-      assert.ok(constructedEntry(node) === undefined);
+    if (source.ast.is.IsNewExpression(node)) {
+      assert.ok(constructedEntry(source.ast, node) === undefined);
       inspected++;
     }
   });
@@ -222,13 +214,13 @@ test("selects the runtime index without capturing authored storage or namespace 
 
   assert.equal(plan.optimizedPointerKeyMapCount, 1);
   assert.deepEqual(
-    classNames(fixture.source, lowered.sourceFile).filter((name) =>
+    classNames(lowered.syntax, lowered.sourceFile).filter((name) =>
       name.startsWith("$PointerMapStorage")
     ).sort(),
     ["$PointerMapStorage"],
   );
   assert.notEqual(lowered.runtimeAlias, "tsonicTypeScriptRuntime");
-  assertRuntimeIndex(fixture.source, lowered.sourceFile, lowered.runtimeAlias);
+  assertRuntimeIndex(lowered.syntax, lowered.sourceFile, lowered.runtimeAlias);
 });
 
 test("accepts the checked no-argument construction with omitted parentheses", () => {
@@ -246,17 +238,17 @@ test("accepts the checked no-argument construction with omitted parentheses", ()
 });
 
 function assertRuntimeIndex(
-  source: ReturnType<typeof checkedPointerFixture>["source"],
+  source: Parameters<typeof visit>[0],
   root: Node,
   runtimeAlias: string | undefined,
 ): void {
   assert.ok(runtimeAlias !== undefined);
   let indexes = 0;
   visit(source, root, (node) => {
-    const expression = IsNewExpression(node) ? AsNewExpression(node) : undefined;
+    const expression = source.ast.is.IsNewExpression(node) ? source.ast.as.AsNewExpression(node) : undefined;
     const target = expression?.Expression;
-    if (target === undefined || !IsPropertyAccessExpression(target)) return;
-    const access = AsPropertyAccessExpression(target);
+    if (target === undefined || !source.ast.is.IsPropertyAccessExpression(target)) return;
+    const access = source.ast.as.AsPropertyAccessExpression(target);
     if (access === undefined || source.ast.text(source.ast.name(target)) !== "LocationMap") return;
     assert.equal(source.ast.text(access.Expression), runtimeAlias);
     assert.equal(expression?.TypeArguments?.Nodes.length, 2);
@@ -266,12 +258,12 @@ function assertRuntimeIndex(
 }
 
 function classNames(
-  source: ReturnType<typeof checkedPointerFixture>["source"],
+  source: Parameters<typeof visit>[0],
   root: Node,
 ): readonly string[] {
   const names: string[] = [];
   visit(source, root, (node) => {
-    if (!IsClassDeclaration(node)) {
+    if (!source.ast.is.IsClassDeclaration(node)) {
       return;
     }
     const name = source.ast.name(node);
@@ -283,13 +275,13 @@ function classNames(
 }
 
 function classNamed(
-  source: ReturnType<typeof checkedPointerFixture>["source"],
+  source: Parameters<typeof visit>[0],
   root: Node,
   expected: string,
 ): Node | undefined {
   let result: Node | undefined;
   visit(source, root, (node) => {
-    if (!IsClassDeclaration(node)) {
+    if (!source.ast.is.IsClassDeclaration(node)) {
       return;
     }
     const name = source.ast.name(node);
@@ -301,11 +293,11 @@ function classNamed(
 }
 
 function methodNames(
-  source: ReturnType<typeof checkedPointerFixture>["source"],
+  source: Parameters<typeof visit>[0],
   classDeclaration: Node,
 ): readonly string[] {
   return source.ast.members(classDeclaration).flatMap((member) => {
-    if (member === undefined || !IsMethodDeclaration(member)) {
+    if (member === undefined || !source.ast.is.IsMethodDeclaration(member)) {
       return [];
     }
     const name = source.ast.name(member);
@@ -314,7 +306,7 @@ function methodNames(
 }
 
 function countKindNamed(
-  source: ReturnType<typeof checkedPointerFixture>["source"],
+  source: Parameters<typeof visit>[0],
   root: Node,
   expected: string,
 ): number {

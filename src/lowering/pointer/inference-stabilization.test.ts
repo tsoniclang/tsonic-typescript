@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  AsIndexedAccessTypeNode,
-  AsLiteralTypeNode,
-  AsTypeReferenceNode,
-  IsIndexedAccessTypeNode,
-  IsLiteralTypeNode,
-  IsStringLiteral,
-  IsTypeReferenceNode,
-} from "@tsonic/tsts/target-ast";
 
 import {
   checkedPointerFixture,
@@ -32,19 +23,19 @@ export const result = elementInfos[0];
 
   assert.equal(result.inferenceStabilizationCount, 1);
   const declaration = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "elementInfos",
   );
-  assert.ok(IsIndexedAccessTypeNode(declaration.Type));
-  const indexed = AsIndexedAccessTypeNode(declaration.Type);
-  assert.ok(indexed !== undefined && IsTypeReferenceNode(indexed.ObjectType));
-  const object = AsTypeReferenceNode(indexed.ObjectType);
-  assert.equal(fixture.source.ast.text(object?.TypeName), "TupleType");
-  assert.ok(indexed !== undefined && IsLiteralTypeNode(indexed.IndexType));
-  const literal = AsLiteralTypeNode(indexed.IndexType)?.Literal;
-  assert.ok(literal !== undefined && IsStringLiteral(literal));
-  assert.equal(fixture.source.ast.text(literal), "elementInfos");
+  assert.ok(result.syntax.ast.is.IsIndexedAccessTypeNode(declaration.Type));
+  const indexed = result.syntax.ast.as.AsIndexedAccessTypeNode(declaration.Type);
+  assert.ok(indexed !== undefined && result.syntax.ast.is.IsTypeReferenceNode(indexed.ObjectType));
+  const object = result.syntax.ast.as.AsTypeReferenceNode(indexed.ObjectType);
+  assert.equal(result.syntax.ast.text(object?.TypeName), "TupleType");
+  assert.ok(indexed !== undefined && result.syntax.ast.is.IsLiteralTypeNode(indexed.IndexType));
+  const literal = result.syntax.ast.as.AsLiteralTypeNode(indexed.IndexType)?.Literal;
+  assert.ok(literal !== undefined && result.syntax.ast.is.IsStringLiteral(literal));
+  assert.equal(result.syntax.ast.text(literal), "elementInfos");
 });
 
 test("does not annotate canonical, immutable, or already typed member inference", () => {
@@ -60,18 +51,18 @@ export const result = inferred + typed;
   const direct = lowerPointers(fixture.source, fixture.sourceFile, directPlan);
   assert.equal(direct.inferenceStabilizationCount, 0);
   assert.equal(
-    variableDeclarationNamed(fixture.source, direct.sourceFile, "inferred").Type,
+    variableDeclarationNamed(direct.syntax, direct.sourceFile, "inferred").Type,
     undefined,
   );
 
   const canonical = lowerPointers(fixture.source, fixture.sourceFile);
   assert.equal(canonical.inferenceStabilizationCount, 0);
   assert.equal(
-    variableDeclarationNamed(fixture.source, canonical.sourceFile, "inferred").Type,
+    variableDeclarationNamed(canonical.syntax, canonical.sourceFile, "inferred").Type,
     undefined,
   );
   assert.ok(
-    variableDeclarationNamed(fixture.source, canonical.sourceFile, "typed").Type !==
+    variableDeclarationNamed(canonical.syntax, canonical.sourceFile, "typed").Type !==
       undefined,
   );
 });

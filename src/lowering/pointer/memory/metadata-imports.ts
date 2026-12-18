@@ -1,4 +1,4 @@
-import type { Node, Symbol } from "@tsonic/tsts";
+import type { Node, Symbol } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import type { MemoryRewrite } from "./plan.js";
 

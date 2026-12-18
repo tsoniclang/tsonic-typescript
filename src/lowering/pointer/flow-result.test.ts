@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  pointerOperationFactKey,
-} from "@tsonic/tsts";
-import type { PointerOperationFact } from "@tsonic/tsts";
+import type { PointerOperationFact } from "@tsoniclang/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -31,8 +29,8 @@ export const result = loadPointer(pointer).value;
   });
   const result = lowerPointers(fixture.source, fixture.sourceFile, plan);
   assert.equal(result.runtimeAlias, undefined);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "loadPointer"), 0);
 });
 
 test("carries a direct object through an exact awaited function result", () => {

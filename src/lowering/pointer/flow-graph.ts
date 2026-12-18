@@ -1,8 +1,4 @@
-import type {
-  Node,
-  PointerOperationFact,
-  Type,
-} from "@tsonic/tsts";
+import type { Node, PointerOperationFact, Type } from "@tsoniclang/tsts";
 
 export type PointerFlowBlocker =
   | "addressed-storage-may-change"

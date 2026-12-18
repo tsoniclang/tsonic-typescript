@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  AsCallExpression,
-  AsVariableDeclaration,
-  IsCallExpression,
-  IsVariableDeclaration,
-  IsVoidExpression,
-} from "@tsonic/tsts/target-ast";
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 
 import { createTargetProgramIndex } from "../program-index.js";
 import {
@@ -34,7 +27,7 @@ export const result = [Box.to(wrapped), Box.to(wrapped), evaluations];
 test("eliminates one closed stored wrapper flow atomically", () => {
   const fixture = checkedScalarFixture(storedWrapper);
   const plan = createPlan(fixture);
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.inverseCandidateCount, 2);
   assert.equal(plan.optimizedCount, 2);
@@ -42,7 +35,7 @@ test("eliminates one closed stored wrapper flow atomically", () => {
   assert.equal(plan.storedFlows.constructionCount, 1);
   assert.equal(plan.storedFlows.projectionCount, 2);
   assert.equal(result.storedConstructionCount, 1);
-  assert.equal(countNodes(fixture.source, result.sourceFile, IsVoidExpression), 3);
+  assert.equal(countNodes(fixture.syntax, result.sourceFile, fixture.syntax.ast.is.IsVoidExpression), 3);
   assert.deepEqual(callTargets(fixture, result.sourceFile), ["next"]);
 });
 
@@ -56,7 +49,7 @@ test("preserves a stored wrapper unless the closed profile is selected", () => {
     "preserve",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.optimizedCount, 0);
   assert.equal(plan.storedFlows.flowCount, 0);
@@ -90,7 +83,7 @@ test("retains the complete stored flow at every observable boundary", () => {
   for (const sourceText of cases) {
     const fixture = checkedScalarFixture(sourceText);
     const plan = createPlan(fixture);
-    const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+    const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
     assert.equal(plan.optimizedCount, 0);
     assert.equal(plan.storedFlows.flowCount, 0);
     assert.equal(result.storedConstructionCount, 0);
@@ -163,11 +156,11 @@ function variableNamed(
   name: string,
 ): Node {
   let selected: Node | undefined;
-  visit(fixture.source, root, (node) => {
-    const declaration = IsVariableDeclaration(node)
-      ? AsVariableDeclaration(node)
+  visit(fixture.syntax, root, (node) => {
+    const declaration = fixture.syntax.ast.is.IsVariableDeclaration(node)
+      ? fixture.syntax.ast.as.AsVariableDeclaration(node)
       : undefined;
-    if (fixture.source.ast.text(declaration?.name) === name) {
+    if (fixture.syntax.ast.text(declaration?.name) === name) {
       selected = node;
     }
   });
@@ -180,16 +173,16 @@ function callTargets(
   root: SourceFile,
 ): readonly string[] {
   const targets: string[] = [];
-  visit(fixture.source, root, (node) => {
-    if (!IsCallExpression(node)) {
+  visit(fixture.syntax, root, (node) => {
+    if (!fixture.syntax.ast.is.IsCallExpression(node)) {
       return;
     }
-    const expression = AsCallExpression(node)?.Expression;
+    const expression = fixture.syntax.ast.as.AsCallExpression(node)?.Expression;
     if (expression !== undefined) {
-      const property = fixture.source.ast.as.AsPropertyAccessExpression(expression);
+      const property = fixture.syntax.ast.as.AsPropertyAccessExpression(expression);
       targets.push(property?.Expression === undefined
-        ? fixture.source.ast.text(expression)
-        : `${fixture.source.ast.text(property.Expression)}.${fixture.source.ast.text(property.name)}`);
+        ? fixture.syntax.ast.text(expression)
+        : `${fixture.syntax.ast.text(property.Expression)}.${fixture.syntax.ast.text(property.name)}`);
     }
   });
   return targets;

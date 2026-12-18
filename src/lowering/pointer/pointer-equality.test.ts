@@ -1,21 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  createCompilerSessionFromFiles,
-  createSourceSemanticsExtension,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  SourceFile,
-  SourceSemanticsModule,
-} from "@tsonic/tsts";
-import {
-  AsCallExpression,
-  AsPropertyAccessExpression,
-  IsCallExpression,
-  IsPropertyAccessExpression,
-} from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile, SourceSemanticsModule } from "@tsoniclang/tsts";
+import { checkProject, createSourceSemanticsExtension } from "@tsoniclang/tsts";
 import { createTargetSourceProgram } from "@tsonic/target-api/source";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
@@ -72,13 +59,13 @@ export const nils = equalPointer<number>(undefined, undefined);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.operationCount, 7);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "propertyLocation"), 4);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "propertyLocation"), 4);
   assert.equal(
-    countCallsNamed(fixture, result.sourceFile, "nestedPropertyLocation"),
+    countCallsNamed(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     0,
   );
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "sameLocation"), 3);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "equalPointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "sameLocation"), 3);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "equalPointer"), 0);
 });
 
 test("hashes and projects pointers through the selected runtime identity", () => {
@@ -107,11 +94,11 @@ export const result = [
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.operationCount, 7);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "location"), 0);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "projectLocation"), 1);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "hashLocation"), 2);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "projectPointer"), 0);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "hashPointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "location"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "projectLocation"), 1);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "hashLocation"), 2);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "projectPointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "hashPointer"), 0);
 });
 
 test("binds external storage to one exact pointer identity", () => {
@@ -144,10 +131,10 @@ export const result = [
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.operationCount, 7);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "boundLocation"), 2);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "bindPointer"), 0);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "sameLocation"), 1);
-  assert.equal(countCallsNamed(fixture, result.sourceFile, "hashLocation"), 2);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "boundLocation"), 2);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "bindPointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "sameLocation"), 1);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "hashLocation"), 2);
 });
 
 test("rejects retired object-only raw-pointer binding before emission", () => {
@@ -180,12 +167,14 @@ interface CheckedFixture {
 }
 
 function checkedFixture(sourceText: string): CheckedFixture {
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/src",
-    files: {
+    files: new Map(Object.entries({
       "/src/index.ts": sourceText,
       "/src/markers.ts": markerDeclarations,
-    },
+    })),
     rootFiles: ["/src/index.ts"],
     compilerOptions: {
       module: "esnext",
@@ -193,11 +182,10 @@ function checkedFixture(sourceText: string): CheckedFixture {
       strict: true,
       target: "es2022",
     },
-    extensionHostOptions: {
-      extensions: [createSourceSemanticsExtension({ modules: markerSemantics })],
-    },
+    extensions: [createSourceSemanticsExtension({ modules: markerSemantics })],
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   const source = createTargetSourceProgram(checked);
@@ -209,26 +197,26 @@ function checkedFixture(sourceText: string): CheckedFixture {
 }
 
 function countCallsNamed(
-  fixture: CheckedFixture,
+  syntax: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
   let count = 0;
-  visit(fixture.source, sourceFile, (node) => {
-    if (!IsCallExpression(node)) {
+  visit(syntax, sourceFile, (node) => {
+    if (!syntax.ast.is.IsCallExpression(node)) {
       return;
     }
-    const call = AsCallExpression(node);
+    const call = syntax.ast.as.AsCallExpression(node);
     if (call?.Expression === undefined) {
       return;
     }
     const expression = call.Expression;
-    const property = IsPropertyAccessExpression(expression)
-      ? AsPropertyAccessExpression(expression)
+    const property = syntax.ast.is.IsPropertyAccessExpression(expression)
+      ? syntax.ast.as.AsPropertyAccessExpression(expression)
       : undefined;
     const actual = property?.name === undefined
-      ? fixture.source.ast.text(expression)
-      : fixture.source.ast.text(property.name);
+      ? syntax.ast.text(expression)
+      : syntax.ast.text(property.name);
     if (actual === name) {
       count += 1;
     }
@@ -237,7 +225,7 @@ function countCallsNamed(
 }
 
 function visit(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   callback: (node: Node) => void,
 ): void {

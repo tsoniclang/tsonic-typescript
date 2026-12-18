@@ -7,7 +7,7 @@ import {
   type TargetArtifact,
   type TargetCompileResult,
 } from "@tsonic/target-api/artifacts";
-import type { SourceFile } from "@tsonic/tsts";
+import type { SourceFile } from "@tsoniclang/tsts";
 
 import {
   canonicalTypeScriptOptimizationProfile,
@@ -188,7 +188,7 @@ function* encodePreparedSources(
       publication.usesRuntime ||= lowered.pointer.runtimeAlias !== undefined;
       yield Object.freeze({
         path: selected.path,
-        encoded: encodeTargetSourceFile(lowered.sourceFile),
+        encoded: encodeTargetSourceFile(prepared.transaction.syntax, lowered.sourceFile),
       });
     } catch (error) {
       throw new Error(

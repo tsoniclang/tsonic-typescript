@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readTsonicKeepAlive, tsonicKeepAliveFactKey } from "@tsonic/source-core/facts";
-import { AsImportClause, AsImportDeclaration, KindUnknown } from "@tsonic/tsts/target-ast";
+import { KindUnknown } from "@tsoniclang/tsts";
 import { canonicalTypeScriptOptimizationProfile } from "../../profile.js";
 import { prepareTypeScriptLowering } from "../../transform.js";
 import { countCallsNamed, importModules, visit } from "../pointer.test-support.js";
@@ -14,14 +14,14 @@ for (const optimize of [false, true]) {
       keepAlive(owner());
     `);
     const lowered = lowerMemoryFixture(fixture, optimize);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "keepAlive"), 1);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "owner"), 1);
-    assert.deepEqual(importModules(fixture.source, lowered.sourceFile), ["@tsonic/typescript-runtime", "test:memory"]);
-    const declaration = lowered.sourceFile.Statements?.Nodes[0];
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "keepAlive"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "owner"), 1);
+    assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), ["@tsonic/typescript-runtime", "test:memory"]);
+    const declaration = lowered.syntax.ast.statements(lowered.sourceFile)[0];
     assert.ok(declaration);
-    const clause = AsImportDeclaration(declaration)?.ImportClause;
+    const clause = lowered.syntax.ast.as.AsImportDeclaration(declaration)?.ImportClause;
     assert.ok(clause);
-    assert.equal(AsImportClause(clause)?.PhaseModifier, KindUnknown);
+    assert.equal(lowered.syntax.ast.as.AsImportClause(clause)?.PhaseModifier, KindUnknown);
   });
 }
 
@@ -30,7 +30,7 @@ test("a missing lexical lifetime fact fails before printing", () => {
   const facts = fixture.source.sourceFacts;
   const source = { ...fixture.source, sourceFacts: {
     ...facts,
-    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsonic/tsts").ExtensionFactKey<T>): T | undefined {
+    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsoniclang/tsts").ExtensionFactKey<T>): T | undefined {
       return Object.is(key, tsonicKeepAliveFactKey) ? undefined : facts.getFact(subject, key);
     },
   } };

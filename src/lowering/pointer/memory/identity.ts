@@ -1,5 +1,5 @@
-import { providerVirtualDeclarationFactKey } from "@tsonic/tsts";
-import type { Node, ProviderVirtualDeclarationFact } from "@tsonic/tsts";
+import type { Node, ProviderVirtualDeclarationFact } from "@tsoniclang/tsts";
+import { providerVirtualDeclarationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import {
   tsonicCoreLangModule, tsonicCoreTypesModule,
@@ -23,7 +23,8 @@ export function memoryProviderDeclaration(
   const candidates: ProviderVirtualDeclarationFact[] = [];
   const direct = source.sourceFacts.getFact(node, providerVirtualDeclarationFactKey);
   if (direct !== undefined) candidates.push(direct);
-  if (source.ast.is.IsImportSpecifier(node)) {
+  const binding = source.ast.is.IsImportSpecifier(node);
+  if (binding) {
     const declaration = source.navigation.sourceReferenceFor(source.ast.name(node) ?? node)?.declaration;
     const fact = source.sourceFacts.getFact(declaration, providerVirtualDeclarationFactKey);
     if (fact !== undefined) candidates.push(fact);
@@ -53,8 +54,9 @@ export function memoryProviderDeclaration(
     candidate.memberId === undefined && (
       candidate.providerModuleId === tsonicCoreLangModule && candidate.moduleSpecifier === tsonicCoreLangModule &&
         (Object.entries(tsonicMemorySignatureIds).some(([exportId, signatureId]) =>
-          candidate.exportId === exportId && candidate.signatureId === signatureId) ||
-          candidate.exportId === "viewPointer" && Object.values(tsonicPointerViewSignatureIds).some(signature => candidate.signatureId === signature)) ||
+          candidate.exportId === exportId && (binding ? candidate.signatureId === undefined : candidate.signatureId === signatureId)) ||
+          candidate.exportId === "viewPointer" && (binding ? candidate.signatureId === undefined :
+            Object.values(tsonicPointerViewSignatureIds).some(signature => candidate.signatureId === signature))) ||
       candidate.providerModuleId === tsonicCoreTypesModule && candidate.moduleSpecifier === tsonicCoreTypesModule &&
         tsonicMemoryTypeExports.some((exportId) => candidate.exportId === exportId)
     ));

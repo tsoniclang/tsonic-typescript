@@ -1,28 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  createCompilerSessionFromFiles,
-  createSourceSemanticsExtension,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  SourceFile,
-  SourceSemanticsModule,
-} from "@tsonic/tsts";
-import {
-  AsAsExpression,
-  AsImportClause,
-  AsImportDeclaration,
-  AsNamedImports,
-  AsQualifiedName,
-  AsTypeReferenceNode,
-  IsAsExpression,
-  IsImportClause,
-  IsImportDeclaration,
-  IsNamedImports,
-  IsQualifiedName,
-  IsTypeReferenceNode,
-} from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile, SourceSemanticsModule } from "@tsoniclang/tsts";
+import { checkProject, createSourceSemanticsExtension } from "@tsoniclang/tsts";
 import { createTargetSourceProgram } from "@tsonic/target-api/source";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
@@ -54,16 +33,16 @@ export const value = loadPointer<Box>(pointer ?? fail()).value;
 `);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
   const assertions: Node[] = [];
-  visit(fixture.source, result.sourceFile, (node) => {
-    if (IsAsExpression(node)) {
+  visit(result.syntax, result.sourceFile, (node) => {
+    if (result.syntax.ast.is.IsAsExpression(node)) {
       assertions.push(node);
     }
   });
 
   assert.equal(assertions.length, 1);
-  const assertionType = AsAsExpression(assertions[0])?.Type;
+  const assertionType = result.syntax.ast.as.AsAsExpression(assertions[0])?.Type;
   assert.equal(
-    qualifiedTypeName(fixture.source, assertionType),
+    qualifiedTypeName(result.syntax, assertionType),
     "tsonicTypeScriptRuntime.Location",
   );
 });
@@ -78,10 +57,10 @@ export const value = ordinary;
   assert.equal(result.operationCount, 0);
   assert.equal(result.runtimeAlias, undefined);
   assert.deepEqual(
-    namedImportBindings(fixture.source, result.sourceFile, markerModule),
+    namedImportBindings(result.syntax, result.sourceFile, markerModule),
     ["ordinary"],
   );
-  assert.deepEqual(importModules(fixture.source, result.sourceFile), [
+  assert.deepEqual(importModules(result.syntax, result.sourceFile), [
     markerModule,
   ]);
 });
@@ -90,12 +69,14 @@ function checkedFixture(sourceText: string): {
   readonly source: TargetSourceProgram;
   readonly sourceFile: SourceFile;
 } {
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/src",
-    files: {
+    files: new Map(Object.entries({
       "/src/index.ts": sourceText,
       "/src/markers.ts": markerDeclarations,
-    },
+    })),
     rootFiles: ["/src/index.ts"],
     compilerOptions: {
       module: "esnext",
@@ -103,11 +84,10 @@ function checkedFixture(sourceText: string): {
       strict: true,
       target: "es2022",
     },
-    extensionHostOptions: {
-      extensions: [createSourceSemanticsExtension({ modules: markerSemantics })],
-    },
+    extensions: [createSourceSemanticsExtension({ modules: markerSemantics })],
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   const source = createTargetSourceProgram(checked);
@@ -119,7 +99,7 @@ function checkedFixture(sourceText: string): {
 }
 
 function visit(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   callback: (node: Node) => void,
 ): void {
@@ -132,33 +112,33 @@ function visit(
 }
 
 function qualifiedTypeName(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   node: Node | undefined,
 ): string {
-  assert.ok(node !== undefined && IsTypeReferenceNode(node));
-  const reference = AsTypeReferenceNode(node);
+  assert.ok(node !== undefined && source.ast.is.IsTypeReferenceNode(node));
+  const reference = source.ast.as.AsTypeReferenceNode(node);
   assert.ok(reference?.TypeName !== undefined);
   return entityName(source, reference.TypeName);
 }
 
-function entityName(source: TargetSourceProgram, node: Node): string {
-  if (!IsQualifiedName(node)) {
+function entityName(source: Pick<TargetSourceProgram, "ast">, node: Node): string {
+  if (!source.ast.is.IsQualifiedName(node)) {
     return source.ast.text(node);
   }
-  const qualified = AsQualifiedName(node);
+  const qualified = source.ast.as.AsQualifiedName(node);
   assert.ok(qualified?.Left !== undefined && qualified.Right !== undefined);
   return `${entityName(source, qualified.Left)}.${entityName(source, qualified.Right)}`;
 }
 
 function importModules(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
 ): readonly string[] {
-  return (sourceFile.Statements?.Nodes ?? []).flatMap((statement) => {
-    if (!IsImportDeclaration(statement)) {
+  return source.ast.statements(sourceFile).flatMap((statement) => {
+    if (!source.ast.is.IsImportDeclaration(statement)) {
       return [];
     }
-    const declaration = AsImportDeclaration(statement);
+    const declaration = source.ast.as.AsImportDeclaration(statement);
     return declaration?.ModuleSpecifier === undefined
       ? []
       : [source.ast.text(declaration.ModuleSpecifier)];
@@ -166,31 +146,31 @@ function importModules(
 }
 
 function namedImportBindings(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   moduleName: string,
 ): readonly string[] {
-  for (const statement of sourceFile.Statements?.Nodes ?? []) {
-    if (!IsImportDeclaration(statement)) {
+  for (const statement of source.ast.statements(sourceFile)) {
+    if (!source.ast.is.IsImportDeclaration(statement)) {
       continue;
     }
-    const declaration = AsImportDeclaration(statement);
+    const declaration = source.ast.as.AsImportDeclaration(statement);
     if (
       declaration?.ModuleSpecifier === undefined ||
       source.ast.text(declaration.ModuleSpecifier) !== moduleName ||
       declaration.ImportClause === undefined ||
-      !IsImportClause(declaration.ImportClause)
+      !source.ast.is.IsImportClause(declaration.ImportClause)
     ) {
       continue;
     }
-    const clause = AsImportClause(declaration.ImportClause);
+    const clause = source.ast.as.AsImportClause(declaration.ImportClause);
     if (
       clause?.NamedBindings === undefined ||
-      !IsNamedImports(clause.NamedBindings)
+      !source.ast.is.IsNamedImports(clause.NamedBindings)
     ) {
       return [];
     }
-    const named = AsNamedImports(clause.NamedBindings);
+    const named = source.ast.as.AsNamedImports(clause.NamedBindings);
     return Object.freeze((named?.Elements?.Nodes ?? []).map((element) =>
       source.ast.text(source.ast.name(element))
     ));

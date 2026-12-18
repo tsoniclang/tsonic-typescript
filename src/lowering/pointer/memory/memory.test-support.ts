@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { createCompilerSessionFromFiles, createSourceSemanticsExtension, formatDiagnostics } from "@tsonic/tsts";
+import {
+  checkProject,
+  createSourceSemanticsExtension,
+  formatDiagnostics,
+} from "@tsoniclang/tsts";
 import { createTargetSourceProgram } from "@tsonic/target-api/source";
 import { createTsonicCoreSourceExtension, tsonicCoreSourceSemanticsModules } from "@tsonic/source-core";
 import { createSourceSemanticsVirtualModuleProvider } from "@tsonic/source-core/extension";
@@ -23,18 +27,24 @@ export function memoryFixture(text: string, abi: Pick<TsonicDataLayoutDescriptor
     exportsForModule: () => [{ id: "abi", name: "abi", kind: "value",
       type: { kind: "provider-ref", moduleSpecifier: "@tsonic/core/types.js", exportName: "DataLayout" } }],
   });
-  const checked = createCompilerSessionFromFiles({
-    currentDirectory: "/src", files: { ...additionalFiles, "/src/index.ts": prelude + text },
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
+    currentDirectory: "/src",
+    files: new Map(Object.entries({ ...additionalFiles, "/src/index.ts": prelude + text })),
+    rootFiles: ["/src/index.ts", ...Object.keys(additionalFiles)],
     compilerOptions: { module: "esnext", moduleResolution: "bundler", strict: true, target: "es2022" },
-    extensionHostOptions: { extensions: [
-      createSourceSemanticsExtension({ modules: tsonicCoreSourceSemanticsModules() }),
-      createTsonicCoreSourceExtension({ dataLayouts: [{
-        providerDeclaration: { providerId: "test.memory", providerVersion: "1", providerModuleId: "test:memory", moduleSpecifier: "test:memory", exportId: "abi" },
-        descriptor: { fingerprint: `test-${abi.byteOrder}-${abi.addressWidth}`, ...abi },
-      }] }),
-      { identity: { id: "test.memory", version: "1" }, initialize(context) { context.registerSourceDeclarationProvider(provider); } },
-    ] },
-  }).checkSource();
+    extensions: [
+    createSourceSemanticsExtension({ modules: tsonicCoreSourceSemanticsModules() }),
+    createTsonicCoreSourceExtension({ dataLayouts: [{
+      providerDeclaration: { providerId: "test.memory", providerVersion: "1", providerModuleId: "test:memory", moduleSpecifier: "test:memory", exportId: "abi" },
+      descriptor: { fingerprint: `test-${abi.byteOrder}-${abi.addressWidth}`, ...abi },
+    }] }),
+    { identity: { id: "test.memory", version: "1" }, initialize(context) { context.registerSourceDeclarationProvider(provider); } },
+  ],
+  });
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   const diagnostics = checked.diagnostics.filter((diagnostic) => diagnostic !== undefined);
   assert.equal(diagnostics.length, 0, formatDiagnostics(diagnostics, "/src"));
   assert.equal(checked.extensionDiagnostics.length, 0, checked.extensionDiagnostics.map((diagnostic) => diagnostic.message).join("\n"));
@@ -58,5 +68,5 @@ export function lowerMemoryFixture(fixture: ReturnType<typeof memoryFixture>, op
   }
   prepared.transaction.finish();
   assert.ok(result);
-  return result;
+  return { ...result, syntax: prepared.transaction.syntax };
 }

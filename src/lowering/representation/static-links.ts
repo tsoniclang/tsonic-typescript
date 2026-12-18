@@ -1,27 +1,5 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  AsExportDeclaration,
-  AsExportSpecifier,
-  AsImportClause,
-  AsImportDeclaration,
-  AsImportSpecifier,
-  AsNamedExports,
-  AsNamedImports,
-  IsExportDeclaration,
-  IsImportDeclaration,
-  IsNamedExports,
-  IsNamedImports,
-  KindUnknown,
-  NewExportDeclaration,
-  NewExportSpecifier,
-  NewIdentifier,
-  NewImportSpecifier,
-  NewNamedExports,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateNamedExports,
-  NodeFactory_UpdateNamedImports,
-  type NodeFactory,
-} from "@tsonic/tsts/target-ast";
+import type { AstReader, Node, SourceFile, TargetFactory } from "@tsoniclang/tsts";
+import { KindUnknown } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { ProgramGeneratedNames } from "../generated-names.js";
@@ -66,28 +44,28 @@ export function staticMethodLinks(
     let result = edges.get(file);
     if (result !== undefined) return result;
     result = { imports: new Map(), exports: new Map() };
-    for (const statement of file.Statements?.Nodes ?? []) {
+    for (const statement of source.ast.statements(file)) {
       if (statement === undefined) continue;
-      if (IsImportDeclaration(statement)) {
-        const entry = AsImportDeclaration(statement);
-        const clause = entry?.ImportClause === undefined ? undefined : AsImportClause(entry.ImportClause);
+      if (source.ast.is.IsImportDeclaration(statement)) {
+        const entry = source.ast.as.AsImportDeclaration(statement);
+        const clause = entry?.ImportClause === undefined ? undefined : source.ast.as.AsImportClause(entry.ImportClause);
         if (entry?.ModuleSpecifier === undefined || clause?.PhaseModifier !== KindUnknown) continue;
         const list = clause.NamedBindings;
-        if (list === undefined || !IsNamedImports(list)) continue;
-        for (const element of AsNamedImports(list)?.Elements?.Nodes ?? []) {
-          const spec = element === undefined ? undefined : AsImportSpecifier(element);
+        if (list === undefined || !source.ast.is.IsNamedImports(list)) continue;
+        for (const element of source.ast.as.AsNamedImports(list)?.Elements?.Nodes ?? []) {
+          const spec = element === undefined ? undefined : source.ast.as.AsImportSpecifier(element);
           if (spec?.name === undefined || spec.IsTypeOnly) continue;
           result.imports.set(source.ast.text(spec.name), {
             list, specifier: entry.ModuleSpecifier, original: source.ast.text(spec.PropertyName ?? spec.name),
           });
         }
-      } else if (IsExportDeclaration(statement)) {
-        const entry = AsExportDeclaration(statement);
+      } else if (source.ast.is.IsExportDeclaration(statement)) {
+        const entry = source.ast.as.AsExportDeclaration(statement);
         if (entry?.ModuleSpecifier === undefined || entry.IsTypeOnly) continue;
         const list = entry.ExportClause;
-        if (list === undefined || !IsNamedExports(list)) continue;
-        for (const element of AsNamedExports(list)?.Elements?.Nodes ?? []) {
-          const spec = element === undefined ? undefined : AsExportSpecifier(element);
+        if (list === undefined || !source.ast.is.IsNamedExports(list)) continue;
+        for (const element of source.ast.as.AsNamedExports(list)?.Elements?.Nodes ?? []) {
+          const spec = element === undefined ? undefined : source.ast.as.AsExportSpecifier(element);
           if (spec?.name === undefined || spec.IsTypeOnly) continue;
           result.exports.set(source.ast.text(spec.name), {
             list, specifier: entry.ModuleSpecifier, original: source.ast.text(spec.PropertyName ?? spec.name),
@@ -156,13 +134,13 @@ export function staticMethodLinks(
     finish(): ReadonlyMap<SourceFile, StaticModule> {
       if (modules.size === 0) return modules;
       for (const file of files) {
-        for (const statement of file.Statements?.Nodes ?? []) {
-          const specifier = namespaceSource(statement);
+        for (const statement of source.ast.statements(file)) {
+          const specifier = namespaceSource(source.ast, statement);
           if (specifier === undefined) continue;
           const resolution = source.navigation.moduleSpecifierResolution(specifier);
           if (resolution.kind !== "project") continue;
           const module = modules.get(resolution.sourceFile);
-          if (module !== undefined && (module.exports.size !== 0 || [...module.edges.keys()].some(IsNamedExports))) {
+          if (module !== undefined && (module.exports.size !== 0 || [...module.edges.keys()].some(source.ast.is.IsNamedExports))) {
             throw new Error("Observable static binding namespace");
           }
         }
@@ -172,15 +150,15 @@ export function staticMethodLinks(
   };
 }
 
-function namespaceSource(statement: Node | undefined): Node | undefined {
+function namespaceSource(ast: AstReader, statement: Node | undefined): Node | undefined {
   if (statement === undefined) return undefined;
-  if (IsImportDeclaration(statement)) {
-    const entry = AsImportDeclaration(statement);
-    const clause = entry?.ImportClause === undefined ? undefined : AsImportClause(entry.ImportClause);
-    if (clause?.NamedBindings !== undefined && !IsNamedImports(clause.NamedBindings)) return entry?.ModuleSpecifier;
-  } else if (IsExportDeclaration(statement)) {
-    const entry = AsExportDeclaration(statement);
-    if (entry !== undefined && (entry.ExportClause === undefined || !IsNamedExports(entry.ExportClause))) {
+  if (ast.is.IsImportDeclaration(statement)) {
+    const entry = ast.as.AsImportDeclaration(statement);
+    const clause = entry?.ImportClause === undefined ? undefined : ast.as.AsImportClause(entry.ImportClause);
+    if (clause?.NamedBindings !== undefined && !ast.is.IsNamedImports(clause.NamedBindings)) return entry?.ModuleSpecifier;
+  } else if (ast.is.IsExportDeclaration(statement)) {
+    const entry = ast.as.AsExportDeclaration(statement);
+    if (entry !== undefined && (entry.ExportClause === undefined || !ast.is.IsNamedExports(entry.ExportClause))) {
       return entry.ModuleSpecifier;
     }
   }
@@ -188,34 +166,31 @@ function namespaceSource(statement: Node | undefined): Node | undefined {
 }
 
 export function extendStaticEdge(
-  factory: NodeFactory, list: Node, entries: ReadonlyMap<SharedMethod, Binding>,
+  factory: TargetFactory, list: Node, entries: ReadonlyMap<SharedMethod, Binding>,
 ): Node {
-  const imports = IsNamedImports(list) ? AsNamedImports(list) : undefined;
-  const exports = IsNamedExports(list) ? AsNamedExports(list) : undefined;
+  const imports = factory.ast.is.IsNamedImports(list) ? factory.ast.as.AsNamedImports(list) : undefined;
+  const exports = factory.ast.is.IsNamedExports(list) ? factory.ast.as.AsNamedExports(list) : undefined;
   const current = imports ?? exports;
   if (current === undefined) throw new Error("Static method lost its named module edge");
   const elements = [...(current.Elements?.Nodes ?? [])];
   for (const { imported, local } of entries.values()) {
-    const property = imported === local ? undefined : NewIdentifier(factory, imported);
-    const name = NewIdentifier(factory, local);
+    const property = imported === local ? undefined : factory.createIdentifier(imported);
+    const name = factory.createIdentifier(local);
     elements.push(imports !== undefined
-      ? NewImportSpecifier(factory, false, property, name)
-      : NewExportSpecifier(factory, false, property, name));
+      ? factory.createImportSpecifier(false, property, name)
+      : factory.createExportSpecifier(false, property, name));
   }
-  const nodes = NodeFactory_NewNodeList(factory, elements);
-  const result = imports !== undefined
-    ? NodeFactory_UpdateNamedImports(factory, imports, nodes)
-    : NodeFactory_UpdateNamedExports(factory, exports, nodes);
-  if (result === undefined) throw new Error("Failed to extend static method module edge");
-  return result;
+  const nodes = factory.createNodeList(elements);
+  return imports
+    ? factory.updateNamedImports(list, nodes)
+    : factory.updateNamedExports(list, nodes);
 }
 
-export function exportStaticMethods(factory: NodeFactory, bindings: ReadonlySet<string>): Node {
-  const specs = Array.from(bindings, name => NewExportSpecifier(
-    factory, false, undefined, NewIdentifier(factory, name),
+export function exportStaticMethods(factory: TargetFactory, bindings: ReadonlySet<string>): Node {
+  const specs = Array.from(bindings, name => factory.createExportSpecifier(false, undefined, factory.createIdentifier(name),
   ));
-  const list = NewNamedExports(factory, NodeFactory_NewNodeList(factory, specs));
-  const result = NewExportDeclaration(factory, undefined, false, list, undefined, undefined);
+  const list = factory.createNamedExports(factory.createNodeList(specs));
+  const result = factory.createExportDeclaration(undefined, false, list, undefined, undefined);
   if (result === undefined) throw new Error("Failed to export static methods");
   return result;
 }

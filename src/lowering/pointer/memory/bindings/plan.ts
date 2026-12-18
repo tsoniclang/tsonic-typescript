@@ -1,4 +1,4 @@
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import type { TsonicMemoryFieldLayoutFact, TsonicMemoryRecordBindingFact } from "@tsonic/source-core/facts";
 import type { GeneratedBindingName, SourceFileGeneratedNames } from "../../../generated-names.js";

@@ -1,4 +1,4 @@
-import type { Node, ProviderVirtualDeclarationFact } from "@tsonic/tsts";
+import type { Node, ProviderVirtualDeclarationFact } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import type { TsonicRawMemoryOperationFact, TsonicKeepAliveFact } from "@tsonic/source-core/facts";
 import { readTsonicDataLayout } from "@tsonic/source-core/facts";

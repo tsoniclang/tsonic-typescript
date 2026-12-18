@@ -1,5 +1,5 @@
-import { fieldFactKey, sourceMarkerFactKey, structFactKey } from "@tsonic/tsts";
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
+import { fieldFactKey, sourceMarkerFactKey, structFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import type { GeneratedBindingName, SourceFileGeneratedNames } from "../../generated-names.js";
 import { PointerLoweringError } from "../diagnostic.js";

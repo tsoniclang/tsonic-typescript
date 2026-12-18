@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCompilerSessionFromFiles, createSourceSemanticsExtension } from "@tsonic/tsts";
+import { checkProject, createSourceSemanticsExtension } from "@tsoniclang/tsts";
 import { createTsonicCoreSourceExtension, tsonicCoreSourceSemanticsModules } from "@tsonic/source-core";
 import { createTargetSourceProgram } from "@tsonic/target-api/source";
 import { compileTypeScriptTarget } from "./typescript-backend.js";
@@ -11,20 +11,24 @@ import { typeScriptLoweringSourceFiles } from "../lowering/source-membership.js"
 import { typeScriptRuntimeReference } from "../runtime/package-contract.js";
 
 function fixture() {
-  const checked = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/project",
-    files: {
+    files: new Map(Object.entries({
       "/project/index.ts": 'import { get } from "./provider.js"; import { ordinary } from "./ordinary.js"; export const result = [get(), ordinary()];',
       "/project/provider.d.ts": 'import type { RawPointer } from "@tsonic/core/types.js"; export declare function get(): RawPointer | undefined;',
       "/project/ordinary.d.ts": 'interface RawPointer { readonly value: number } export declare function ordinary(): RawPointer;',
-    },
+    })),
     rootFiles: ["/project/index.ts"],
     compilerOptions: { strict: true, target: "es2022", module: "esnext", moduleResolution: "bundler" },
-    extensionHostOptions: { extensions: [
-      createSourceSemanticsExtension({ modules: tsonicCoreSourceSemanticsModules() }),
-      createTsonicCoreSourceExtension(),
-    ] },
-  }).checkSource();
+    extensions: [
+    createSourceSemanticsExtension({ modules: tsonicCoreSourceSemanticsModules() }),
+    createTsonicCoreSourceExtension(),
+  ],
+  });
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   return createTargetSourceProgram(checked);

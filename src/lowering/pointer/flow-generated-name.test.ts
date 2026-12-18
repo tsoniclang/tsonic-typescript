@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pointerOperationFactKey } from "@tsonic/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,
@@ -24,16 +24,16 @@ export const result = [$pointer, hashPointer(nextPointer())];
   const plan = createFixturePointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const arrowParameters: string[] = [];
-  visit(fixture.source, lowered.sourceFile, (node) => {
-    if (!fixture.source.ast.is.IsArrowFunction(node)) {
+  visit(lowered.syntax, lowered.sourceFile, (node) => {
+    if (!lowered.syntax.ast.is.IsArrowFunction(node)) {
       return;
     }
-    for (const parameter of fixture.source.ast.parameters(node)) {
-      arrowParameters.push(fixture.source.ast.text(fixture.source.ast.name(parameter)));
+    for (const parameter of lowered.syntax.ast.parameters(node)) {
+      arrowParameters.push(lowered.syntax.ast.text(lowered.syntax.ast.name(parameter)));
     }
   });
   const representations = new Set<string>();
-  visit(fixture.source, fixture.sourceFile, (node) => {
+  visit(lowered.syntax, fixture.sourceFile, (node) => {
     const operation = fixture.source.sourceFacts.getFact(
       node,
       pointerOperationFactKey,
@@ -45,8 +45,8 @@ export const result = [$pointer, hashPointer(nextPointer())];
 
   assert.deepEqual(representations, new Set(["direct-object"]));
   assert.deepEqual(arrowParameters, []);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashObjectIdentity"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "nextPointer"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashObjectIdentity"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "nextPointer"), 1);
 });
 
 test("repeated identity hashing evaluates each operand once without closures", () => {
@@ -64,18 +64,18 @@ export const result = [
   const plan = createFixturePointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const arrowParameters: string[] = [];
-  visit(fixture.source, lowered.sourceFile, (node) => {
-    if (!fixture.source.ast.is.IsArrowFunction(node)) {
+  visit(lowered.syntax, lowered.sourceFile, (node) => {
+    if (!lowered.syntax.ast.is.IsArrowFunction(node)) {
       return;
     }
-    for (const parameter of fixture.source.ast.parameters(node)) {
-      arrowParameters.push(fixture.source.ast.text(fixture.source.ast.name(parameter)));
+    for (const parameter of lowered.syntax.ast.parameters(node)) {
+      arrowParameters.push(lowered.syntax.ast.text(lowered.syntax.ast.name(parameter)));
     }
   });
 
   assert.deepEqual(arrowParameters, []);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashObjectIdentity"), 2);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "nextPointer"), 2);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashObjectIdentity"), 2);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "nextPointer"), 2);
 });
 
 test("settles a nullable hash read from a class field before rewriting", () => {
@@ -93,8 +93,8 @@ export const result = Parameters.hash(new Parameters(allocatePointer(new Changes
   const plan = createFixturePointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
 
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "rawPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashRawPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashObjectIdentity"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "rawPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashRawPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashObjectIdentity"), 1);
 });

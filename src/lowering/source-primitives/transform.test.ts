@@ -1,25 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  createCompilerSessionFromFiles,
-  createSourceSemanticsExtension,
-  sourcePrimitive,
-  sourcePrimitiveFactKey,
-} from "@tsonic/tsts";
 import type {
   CompilerExtension,
   Node,
-  SourceFile,
   SourceAnalysisContext,
+  SourceFile,
   SourceSemanticsModule,
-} from "@tsonic/tsts";
+} from "@tsoniclang/tsts";
 import {
-  AsImportDeclaration,
-  AsTypeAliasDeclaration,
-  IsImportDeclaration,
-  IsTypeAliasDeclaration,
-} from "@tsonic/tsts/target-ast";
+  checkProject,
+  createSourceSemanticsExtension,
+  sourcePrimitive,
+  sourcePrimitiveFactKey,
+} from "@tsoniclang/tsts";
 import { createTargetSourceProgram } from "@tsonic/target-api/source";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
@@ -69,13 +63,13 @@ export type SameSpelledLocal = wide;
 
   assert.equal(lowered.typeReferenceCount, 5);
   assert.equal(lowered.erasedImportBindingCount, 5);
-  assert.deepEqual(importModules(fixture.source, lowered.sourceFile), []);
-  assert.equal(aliasTypeKind(fixture.source, lowered.sourceFile, "FlagValue"), "KindBooleanKeyword");
-  assert.equal(aliasTypeKind(fixture.source, lowered.sourceFile, "WideValue"), "KindBigIntKeyword");
-  assert.equal(aliasTypeKind(fixture.source, lowered.sourceFile, "NarrowValue"), "KindNumberKeyword");
-  assert.equal(aliasTypeKind(fixture.source, lowered.sourceFile, "CharacterValue"), "KindStringKeyword");
-  assert.equal(aliasTypeKind(fixture.source, lowered.sourceFile, "OpaqueValue"), "KindObjectKeyword");
-  assert.equal(aliasTypeKind(fixture.source, lowered.sourceFile, "SameSpelledLocal"), "KindTypeReference");
+  assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), []);
+  assert.equal(aliasTypeKind(lowered.syntax, lowered.sourceFile, "FlagValue"), "KindBooleanKeyword");
+  assert.equal(aliasTypeKind(lowered.syntax, lowered.sourceFile, "WideValue"), "KindBigIntKeyword");
+  assert.equal(aliasTypeKind(lowered.syntax, lowered.sourceFile, "NarrowValue"), "KindNumberKeyword");
+  assert.equal(aliasTypeKind(lowered.syntax, lowered.sourceFile, "CharacterValue"), "KindStringKeyword");
+  assert.equal(aliasTypeKind(lowered.syntax, lowered.sourceFile, "OpaqueValue"), "KindObjectKeyword");
+  assert.equal(aliasTypeKind(lowered.syntax, lowered.sourceFile, "SameSpelledLocal"), "KindTypeReference");
 });
 
 test("reports the exact required-lowering denominator", () => {
@@ -114,9 +108,10 @@ export type OrdinaryValue = markerTypes.ordinary;
 });
 
 test("rejects a source primitive imported through a runtime binding", () => {
-  assert.throws(() => checkedFixture(`import { wide as SelectedWide } from "./markers.js";
+  const fixture = checkedFixture(`import { wide as SelectedWide } from "./markers.js";
 export type WideValue = SelectedWide;
-`), /Cannot commit an extension fact transaction after a fact write failed/u);
+`);
+  assert.throws(() => prepareFixture(fixture), /source primitive import must be explicitly type-only/u);
 });
 
 test("rejects an external source primitive re-export before printing", () => {
@@ -144,13 +139,14 @@ export type WideValue = SelectedWide;
 });
 
 test("rejects a primitive fact fabricated on an unsupported syntax node", () => {
-  assert.throws(
-    () => checkedFixture(
-      "export const value = 1;\n",
-      fabricatedPrimitiveExtension("KindNumericLiteral"),
-    ),
-    /Cannot commit an extension fact transaction after a fact write failed/u,
+  const checked = checkFixture(
+    "export const value = 1;\n",
+    fabricatedPrimitiveExtension("KindNumericLiteral"),
   );
+  assert.deepEqual(checked.extensionDiagnostics.map(diagnostic => diagnostic.message), [
+    'Fact writer does not own ["tsts.source-semantics","sourcePrimitive"]',
+  ]);
+  assert.throws(() => checked.sourceFacts, /Source facts were not published/u);
 });
 
 interface CheckedFixture {
@@ -176,18 +172,15 @@ function fabricatedPrimitiveExtension(kindName: string): CompilerExtension {
   });
 }
 
-function checkedFixture(
-  text: string,
-  extension: CompilerExtension = createSourceSemanticsExtension({
-    modules: [sourcePrimitiveModule],
-  }),
-): CheckedFixture {
-  const session = createCompilerSessionFromFiles({
+function checkFixture(text: string, extension: CompilerExtension) {
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/src",
-    files: {
+    files: new Map(Object.entries({
       "/src/index.ts": text,
       "/src/markers.ts": markerDeclarations,
-    },
+    })),
     rootFiles: ["/src/index.ts"],
     compilerOptions: {
       module: "esnext",
@@ -195,12 +188,18 @@ function checkedFixture(
       strict: true,
       target: "es2022",
     },
-    extensionHostOptions: {
-      extensions: [extension],
-    },
+    extensions: [extension],
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.deepEqual(checked.diagnostics, []);
+  return checked;
+}
+
+function checkedFixture(text: string): CheckedFixture {
+  const checked = checkFixture(text, createSourceSemanticsExtension({
+    modules: [sourcePrimitiveModule],
+  }));
   assert.deepEqual(checked.extensionDiagnostics, []);
   const source = createTargetSourceProgram(checked);
   const sourceFile = source.navigation.sourceFiles.find((candidate) =>
@@ -254,32 +253,32 @@ function lowerFixture(fixture: CheckedFixture) {
   }
   preparation.transaction.finish();
   assert.ok(selected !== undefined);
-  return selected.sourcePrimitives;
+  return { ...selected.sourcePrimitives, syntax: preparation.transaction.syntax };
 }
 
 function aliasTypeKind(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): string {
-  const declaration = (sourceFile.Statements?.Nodes ?? []).find((statement) =>
-    IsTypeAliasDeclaration(statement) &&
+  const declaration = source.ast.statements(sourceFile).find((statement) =>
+    source.ast.is.IsTypeAliasDeclaration(statement) &&
     source.ast.text(source.ast.name(statement)) === name
   );
-  const alias = AsTypeAliasDeclaration(declaration);
+  const alias = source.ast.as.AsTypeAliasDeclaration(declaration);
   assert.ok(alias?.Type !== undefined);
   return source.ast.kindName(alias.Type);
 }
 
 function importModules(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
 ): readonly string[] {
-  return (sourceFile.Statements?.Nodes ?? []).flatMap((statement: Node | undefined) => {
-    if (!IsImportDeclaration(statement)) {
+  return source.ast.statements(sourceFile).flatMap((statement: Node | undefined) => {
+    if (!source.ast.is.IsImportDeclaration(statement)) {
       return [];
     }
-    const declaration = AsImportDeclaration(statement);
+    const declaration = source.ast.as.AsImportDeclaration(statement);
     return declaration?.ModuleSpecifier === undefined
       ? []
       : [source.ast.text(declaration.ModuleSpecifier)];

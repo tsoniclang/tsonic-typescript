@@ -1,23 +1,16 @@
-import type { Node, RawPointerOperationFact } from "@tsonic/tsts";
-import {
-  AsCallExpression,
-  AsTypeReferenceNode,
-  IsCallExpression,
-  IsTypeReferenceNode,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { Node, RawPointerOperationFact, TargetFactory } from "@tsoniclang/tsts";
 
 import type { GeneratedBindingName } from "../generated-names.js";
 import { PointerLoweringError } from "./diagnostic.js";
 import { runtimeCall, runtimeType } from "./runtime-ast.js";
 
 export function lowerRawPointerType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   updated: Node,
   runtimeAlias: GeneratedBindingName,
 ): Node {
-  const typeReference = IsTypeReferenceNode(updated)
-    ? AsTypeReferenceNode(updated)
+  const typeReference = factory.ast.is.IsTypeReferenceNode(updated)
+    ? factory.ast.as.AsTypeReferenceNode(updated)
     : undefined;
   if (
     typeReference === undefined ||
@@ -31,12 +24,12 @@ export function lowerRawPointerType(
 }
 
 export function lowerRawPointerOperation(
-  factory: NodeFactory,
+  factory: TargetFactory,
   operation: RawPointerOperationFact,
   updated: Node,
   runtimeAlias: GeneratedBindingName,
 ): Node {
-  const call = IsCallExpression(updated) ? AsCallExpression(updated) : undefined;
+  const call = factory.ast.is.IsCallExpression(updated) ? factory.ast.as.AsCallExpression(updated) : undefined;
   if (call === undefined) {
     throw new PointerLoweringError(
       `${operation.operation} fact no longer owns a call expression`,

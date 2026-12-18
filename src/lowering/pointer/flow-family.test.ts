@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pointerOperationFactKey } from "@tsonic/tsts";
-import type {
-  PointerOperationFact,
-} from "@tsonic/tsts";
+import type { PointerOperationFact } from "@tsoniclang/tsts";
+import { KindEqualsEqualsEqualsToken, pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  AsBinaryExpression,
-  KindEqualsEqualsEqualsToken,
-} from "@tsonic/tsts/target-ast";
 
 import {
   checkedPointerFixture,
@@ -48,7 +42,7 @@ export const result = invoke(read, holder.pointer);
     plan,
   );
   assert.equal(lowered.runtimeAlias, undefined);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("uses a mutable cell when class pointee storage is replaced", () => {
@@ -166,7 +160,7 @@ export const result = loadPointer(identity(pointer)).value;
     false,
   );
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("uses direct objects for a generic nominal pointee family", () => {
@@ -185,7 +179,7 @@ export const result = read(pointer);
   assertAllOperations(fixture.source, plan, "direct-object");
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   assert.equal(
-    countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"),
+    countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"),
     0,
   );
 });
@@ -304,13 +298,13 @@ export const result = [
   assertAllOperations(fixture.source, plan, "direct-object");
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   assert.ok(lowered.runtimeAlias !== undefined);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "equalPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "rawPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashRawPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashObjectIdentity"), 2);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "equalPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "rawPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashRawPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashObjectIdentity"), 2);
 });
 
 test("uses exact fresh static factories for pointer identity", () => {
@@ -335,9 +329,9 @@ export const result = [
   assert.equal(plan.optimizedFamilyCount, 1);
   assertAllOperations(fixture.source, plan, "direct-object");
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "equalPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "equalPointer"), 0);
 });
 
 test("rejects static factories whose result can share identity", () => {
@@ -472,15 +466,15 @@ export const same = equalPointer(left, right);
   const plan = createClosedPointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const initializer = variableDeclarationNamed(
-    fixture.source,
+    lowered.syntax,
     lowered.sourceFile,
     "same",
   ).Initializer;
-  const comparison = AsBinaryExpression(initializer);
+  const comparison = lowered.syntax.ast.as.AsBinaryExpression(initializer);
 
-  assert.equal(comparison?.OperatorToken?.Kind, KindEqualsEqualsEqualsToken);
-  assert.equal(fixture.source.ast.text(comparison?.Left), "left");
-  assert.equal(fixture.source.ast.text(comparison?.Right), "right");
+  assert.equal(lowered.syntax.ast.kind(comparison?.OperatorToken), KindEqualsEqualsEqualsToken);
+  assert.equal(lowered.syntax.ast.text(comparison?.Left), "left");
+  assert.equal(lowered.syntax.ast.text(comparison?.Right), "right");
 });
 
 test("evaluates a nullable direct pointer once while hashing", () => {
@@ -498,10 +492,10 @@ export const result = [hashPointer(nextPointer()), evaluations];
 
   assertAllOperations(fixture.source, plan, "direct-object");
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "nextPointer"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "rawPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashRawPointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashObjectIdentity"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "nextPointer"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "rawPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashRawPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashObjectIdentity"), 1);
 });
 
 test("keeps addressed identity in the canonical location representation", () => {

@@ -1,21 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  createCompilerSessionFromFiles,
-  createSourceSemanticsExtension,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  SourceFile,
-  SourceSemanticsModule,
-} from "@tsonic/tsts";
-import {
-  AsCallExpression,
-  AsPropertyAccessExpression,
-  IsCallExpression,
-  IsPropertyAccessExpression,
-} from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile, SourceSemanticsModule } from "@tsoniclang/tsts";
+import { checkProject, createSourceSemanticsExtension } from "@tsoniclang/tsts";
 import { createTargetSourceProgram } from "@tsonic/target-api/source";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
@@ -51,9 +38,9 @@ export const result = [record.inner.value, loadPointer(field)];
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.locationBindingCount, 1);
-  assert.equal(countRuntimeCalls(fixture, result.sourceFile, "propertyLocation"), 0);
+  assert.equal(countRuntimeCalls(result.syntax, result.sourceFile, "propertyLocation"), 0);
   assert.equal(
-    countRuntimeCalls(fixture, result.sourceFile, "nestedPropertyLocation"),
+    countRuntimeCalls(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     2,
   );
 });
@@ -70,9 +57,9 @@ export const result = [values[0], loadPointer(element)];
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.locationBindingCount, 1);
-  assert.equal(countRuntimeCalls(fixture, result.sourceFile, "propertyLocation"), 0);
+  assert.equal(countRuntimeCalls(result.syntax, result.sourceFile, "propertyLocation"), 0);
   assert.equal(
-    countRuntimeCalls(fixture, result.sourceFile, "nestedPropertyLocation"),
+    countRuntimeCalls(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     1,
   );
 });
@@ -89,9 +76,9 @@ export const result = [records[0].value, loadPointer(field)];
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.locationBindingCount, 1);
-  assert.equal(countRuntimeCalls(fixture, result.sourceFile, "propertyLocation"), 0);
+  assert.equal(countRuntimeCalls(result.syntax, result.sourceFile, "propertyLocation"), 0);
   assert.equal(
-    countRuntimeCalls(fixture, result.sourceFile, "nestedPropertyLocation"),
+    countRuntimeCalls(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     2,
   );
 });
@@ -109,9 +96,9 @@ export const result = [loadPointer(original).value, loadPointer(selected).value]
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.locationBindingCount, 0);
-  assert.equal(countRuntimeCalls(fixture, result.sourceFile, "propertyLocation"), 0);
+  assert.equal(countRuntimeCalls(result.syntax, result.sourceFile, "propertyLocation"), 0);
   assert.equal(
-    countRuntimeCalls(fixture, result.sourceFile, "nestedPropertyLocation"),
+    countRuntimeCalls(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     1,
   );
 });
@@ -128,9 +115,9 @@ export const result = [loadPointer(selected).value, loadPointer(field)];
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.locationBindingCount, 0);
-  assert.equal(countRuntimeCalls(fixture, result.sourceFile, "propertyLocation"), 0);
+  assert.equal(countRuntimeCalls(result.syntax, result.sourceFile, "propertyLocation"), 0);
   assert.equal(
-    countRuntimeCalls(fixture, result.sourceFile, "nestedPropertyLocation"),
+    countRuntimeCalls(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     1,
   );
 });
@@ -152,9 +139,9 @@ export const result = [state.record.inner.value, loadPointer(field)];
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.locationBindingCount, 0);
-  assert.equal(countRuntimeCalls(fixture, result.sourceFile, "propertyLocation"), 1);
+  assert.equal(countRuntimeCalls(result.syntax, result.sourceFile, "propertyLocation"), 1);
   assert.equal(
-    countRuntimeCalls(fixture, result.sourceFile, "nestedPropertyLocation"),
+    countRuntimeCalls(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     2,
   );
 });
@@ -171,9 +158,9 @@ export const result = [record.inner.value, loadPointer(field)];
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.locationBindingCount, 0);
-  assert.equal(countRuntimeCalls(fixture, result.sourceFile, "propertyLocation"), 1);
+  assert.equal(countRuntimeCalls(result.syntax, result.sourceFile, "propertyLocation"), 1);
   assert.equal(
-    countRuntimeCalls(fixture, result.sourceFile, "nestedPropertyLocation"),
+    countRuntimeCalls(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     1,
   );
 });
@@ -187,13 +174,15 @@ function checkedFixture(
   sourceText: string,
   additionalFiles: Readonly<Record<string, string>> = {},
 ): CheckedFixture {
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/src",
-    files: {
+    files: new Map(Object.entries({
       "/src/index.ts": sourceText,
       "/src/markers.ts": markerDeclarations,
       ...additionalFiles,
-    },
+    })),
     rootFiles: ["/src/index.ts"],
     compilerOptions: {
       module: "esnext",
@@ -201,11 +190,10 @@ function checkedFixture(
       strict: true,
       target: "es2022",
     },
-    extensionHostOptions: {
-      extensions: [createSourceSemanticsExtension({ modules: markerSemantics })],
-    },
+    extensions: [createSourceSemanticsExtension({ modules: markerSemantics })],
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   const source = createTargetSourceProgram(checked);
@@ -217,20 +205,20 @@ function checkedFixture(
 }
 
 function countRuntimeCalls(
-  fixture: CheckedFixture,
+  syntax: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
   let count = 0;
-  visit(fixture.source, sourceFile, (node) => {
-    if (!IsCallExpression(node)) {
+  visit(syntax, sourceFile, (node) => {
+    if (!syntax.ast.is.IsCallExpression(node)) {
       return;
     }
-    const target = AsCallExpression(node)?.Expression;
-    const property = target !== undefined && IsPropertyAccessExpression(target)
-      ? AsPropertyAccessExpression(target)
+    const target = syntax.ast.as.AsCallExpression(node)?.Expression;
+    const property = target !== undefined && syntax.ast.is.IsPropertyAccessExpression(target)
+      ? syntax.ast.as.AsPropertyAccessExpression(target)
       : undefined;
-    if (property?.name !== undefined && fixture.source.ast.text(property.name) === name) {
+    if (property?.name !== undefined && syntax.ast.text(property.name) === name) {
       count += 1;
     }
   });
@@ -238,7 +226,7 @@ function countRuntimeCalls(
 }
 
 function visit(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   callback: (node: Node) => void,
 ): void {

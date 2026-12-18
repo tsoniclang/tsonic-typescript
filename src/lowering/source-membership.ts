@@ -1,5 +1,5 @@
-import { sourceMarkerFactKey, sourcePrimitiveFactKey } from "@tsonic/tsts";
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { sourceMarkerFactKey, sourcePrimitiveFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 export function typeScriptLoweringSourceFiles(

@@ -15,12 +15,12 @@ test("ordinary nested fixed arrays retain their storage without a raw codec", ()
     export function update() { matrix[0]![1] = 9; return matrix[0]![1]; }
   `, undefined, {}, "");
   const lowered = lowerMemoryFixture(fixture);
-  assert.ok(importModules(fixture.source, lowered.sourceFile).includes("@tsonic/typescript-runtime"));
-  assert.ok(!importModules(fixture.source, lowered.sourceFile).includes("@tsonic/core/types.js"));
+  assert.ok(importModules(lowered.syntax, lowered.sourceFile).includes("@tsonic/typescript-runtime"));
+  assert.ok(!importModules(lowered.syntax, lowered.sourceFile).includes("@tsonic/core/types.js"));
   let storageTypes = 0;
-  visit(fixture.source, lowered.sourceFile, node => {
-    if (fixture.source.ast.is.IsTypeReferenceNode(node) &&
-        fixture.source.ast.as.AsTypeReferenceNode(node)?.TypeArguments?.Nodes.length === 2) storageTypes++;
+  visit(lowered.syntax, lowered.sourceFile, node => {
+    if (lowered.syntax.ast.is.IsTypeReferenceNode(node) &&
+        lowered.syntax.ast.as.AsTypeReferenceNode(node)?.TypeArguments?.Nodes.length === 2) storageTypes++;
   });
   assert.equal(storageTypes, 3);
 });
@@ -33,11 +33,11 @@ test("ordinary aliases retain their authored name after the canonical definition
   `, undefined, {}, "");
   const lowered = lowerMemoryFixture(fixture);
   let pairUses = 0;
-  visit(fixture.source, lowered.sourceFile, node => {
-    if (!fixture.source.ast.is.IsTypeReferenceNode(node)) return;
-    const reference = fixture.source.ast.as.AsTypeReferenceNode(node);
-    if (reference?.TypeName !== undefined && fixture.source.ast.is.IsIdentifier(reference.TypeName) &&
-        fixture.source.ast.text(reference.TypeName) === "Pair") pairUses++;
+  visit(lowered.syntax, lowered.sourceFile, node => {
+    if (!lowered.syntax.ast.is.IsTypeReferenceNode(node)) return;
+    const reference = lowered.syntax.ast.as.AsTypeReferenceNode(node);
+    if (reference?.TypeName !== undefined && lowered.syntax.ast.is.IsIdentifier(reference.TypeName) &&
+        lowered.syntax.ast.text(reference.TypeName) === "Pair") pairUses++;
   });
   assert.equal(pairUses, 1);
 });
@@ -51,10 +51,10 @@ test("a fixed-array record field lowers as types without executable memory work"
     export function first(packet: Packet) { return packet.Values[0]; }
   `, undefined, {}, "");
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "struct"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "field"), 0);
-  assert.ok(!importModules(fixture.source, lowered.sourceFile).includes("@tsonic/core/lang.js"));
-  assert.ok(importModules(fixture.source, lowered.sourceFile).includes("@tsonic/typescript-runtime"));
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "struct"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "field"), 0);
+  assert.ok(!importModules(lowered.syntax, lowered.sourceFile).includes("@tsonic/core/lang.js"));
+  assert.ok(importModules(lowered.syntax, lowered.sourceFile).includes("@tsonic/typescript-runtime"));
 });
 
 test("an exact huge extent is type-only and is never rounded to a number", () => {
@@ -65,8 +65,8 @@ test("an exact huge extent is type-only and is never rounded to a number", () =>
   `, undefined, {}, "");
   const lowered = lowerMemoryFixture(fixture);
   const extents: string[] = [];
-  visit(fixture.source, lowered.sourceFile, node => {
-    if (fixture.source.ast.is.IsBigIntLiteral(node)) extents.push(fixture.source.ast.text(node));
+  visit(lowered.syntax, lowered.sourceFile, node => {
+    if (lowered.syntax.ast.is.IsBigIntLiteral(node)) extents.push(lowered.syntax.ast.text(node));
   });
   assert.deepEqual(extents, ["9007199254740993n"]);
 });
@@ -77,14 +77,14 @@ test("contradictory paired extent facts reject before publication", () => {
     export function first(values: FixedArray<uint32, 2>) { return values[0]; }
   `, undefined, {}, "");
   const facts = fixture.source.sourceFacts;
-  const names = new Set<import("@tsonic/tsts").ExtensionFactSubject>();
+  const names = new Set<import("@tsoniclang/tsts").ExtensionFactSubject>();
   visit(fixture.source, fixture.sourceFile, node => {
     if (fixture.source.ast.is.IsIdentifier(node) && facts.getFact(node, tsonicFixedArrayFactKey) !== undefined) names.add(node);
   });
   assert.equal(names.size, 1);
   const source = { ...fixture.source, sourceFacts: {
     ...facts,
-    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsonic/tsts").ExtensionFactKey<T>): T | undefined {
+    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsoniclang/tsts").ExtensionFactKey<T>): T | undefined {
       if (Object.is(key, tsonicFixedArrayFactKey) && subject !== undefined && names.has(subject)) {
         const fact = facts.getFact(subject, tsonicFixedArrayFactKey);
         if (fact !== undefined) return { ...fact, length: fact.length + 1n } as T;
@@ -130,7 +130,7 @@ test("missing fixed-array fact cannot be recovered from its provider spelling", 
   const facts = fixture.source.sourceFacts;
   const source = { ...fixture.source, sourceFacts: {
     ...facts,
-    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsonic/tsts").ExtensionFactKey<T>): T | undefined {
+    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsoniclang/tsts").ExtensionFactKey<T>): T | undefined {
       return Object.is(key, tsonicFixedArrayFactKey) ? undefined : facts.getFact(subject, key);
     },
   } };
@@ -145,5 +145,5 @@ test("a same-spelled local array contract stays ordinary source", () => {
     export function value(input: FixedArray<number, 2>) { return input.value; }
   `, undefined, {}, "");
   const lowered = lowerMemoryFixture(fixture);
-  assert.deepEqual(importModules(fixture.source, lowered.sourceFile), []);
+  assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), []);
 });

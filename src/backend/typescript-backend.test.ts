@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  createCompilerSessionFromFiles,
-  createSourceSemanticsExtension,
-  type SourceSemanticsModule,
-} from "@tsonic/tsts";
+import type { SourceSemanticsModule } from "@tsoniclang/tsts";
+import { checkProject, createSourceSemanticsExtension } from "@tsoniclang/tsts";
 import {
   createTargetSourceProgram,
 } from "@tsonic/target-api/source";
@@ -487,16 +484,18 @@ export const value = loadPointer(allocatePointer(1));
       { kind: "call-marker", exportName: "equalPointer", marker: "equal-pointer" },
     ],
   }] satisfies readonly SourceSemanticsModule[];
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/project",
-    files: {
+    files: new Map(Object.entries({
       "/project/index.ts": sourceText,
       "/project/markers.ts": `export interface Pointer<T> { value: T }
 export declare function allocatePointer<T>(initial: T): Pointer<T>;
 export declare function loadPointer<T>(pointer: Pointer<T>): T;
 export declare function equalPointer<T>(left: Pointer<T> | undefined, right: Pointer<T> | undefined): boolean;
 `,
-    },
+    })),
     rootFiles: ["/project/index.ts"],
     compilerOptions: {
       module: "esnext",
@@ -504,11 +503,10 @@ export declare function equalPointer<T>(left: Pointer<T> | undefined, right: Poi
       strict: true,
       target: "es2022",
     },
-    extensionHostOptions: {
-      extensions: [createSourceSemanticsExtension({ modules: markerSemantics })],
-    },
+    extensions: [createSourceSemanticsExtension({ modules: markerSemantics })],
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   return createTargetSourceProgram(checked);
@@ -523,9 +521,11 @@ export const value = equalPointer(left, right);
 }
 
 function checkedRejectedPointerSources() {
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/project",
-    files: {
+    files: new Map(Object.entries({
       "/project/0-valid.ts": "export const valid = 1;\n",
       "/project/a.ts": `import { loadPointer } from "./markers.js";
 export const marker = loadPointer;
@@ -544,7 +544,7 @@ export const box = new Box();
 export declare function addressOf<T>(storage: T): Pointer<T>;
 export declare function loadPointer<T>(pointer: Pointer<T>): T;
 `,
-    },
+    })),
     rootFiles: [
       "/project/0-valid.ts",
       "/project/a.ts",
@@ -557,25 +557,24 @@ export declare function loadPointer<T>(pointer: Pointer<T>): T;
       strict: true,
       target: "es2022",
     },
-    extensionHostOptions: {
-      extensions: [createSourceSemanticsExtension({
-        modules: [{
-          moduleSpecifier: "./markers.js",
-          capabilities: ["call-marker"],
-          exports: [{
-            kind: "call-marker",
-            exportName: "loadPointer",
-            marker: "load",
-          }, {
-            kind: "call-marker",
-            exportName: "addressOf",
-            marker: "address-of",
-          }],
+    extensions: [createSourceSemanticsExtension({
+      modules: [{
+        moduleSpecifier: "./markers.js",
+        capabilities: ["call-marker"],
+        exports: [{
+          kind: "call-marker",
+          exportName: "loadPointer",
+          marker: "load",
+        }, {
+          kind: "call-marker",
+          exportName: "addressOf",
+          marker: "address-of",
         }],
-      })],
-    },
+      }],
+    })],
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   return createTargetSourceProgram(checked);

@@ -62,8 +62,8 @@ for (const selectedCase of cases) {
     });
     assert.equal(conversions, 1);
     const lowered = lowerMemoryFixture(fixture);
-    assert.equal(countCallsNamed(source, lowered.sourceFile, "recordLayout"), 1);
-    assert.equal(countCallsNamed(source, lowered.sourceFile, "recordField"), selectedCase.offsets.length);
-    assert.equal(countCallsNamed(source, lowered.sourceFile, "memoryField"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "recordLayout"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "recordField"), selectedCase.offsets.length);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "memoryField"), 0);
   });
 }

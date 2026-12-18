@@ -1,4 +1,4 @@
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
 
 import type { PointerFlowBlocker } from "./flow-graph.js";
 import type { PointerPlanningLedger } from "./planning-ledger.js";

@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { encodeTargetSourceFileForPrinting } from "@tsonic/tsts/target-ast";
 import { encodePrinterRequest, decodePrinterResponse } from "../dist/print/ast-printer.js";
 import { checkedPointerFixture } from "../dist/lowering/pointer/pointer.test-support.js";
 import { prepareTypeScriptLowering } from "../dist/lowering/transform.js";
@@ -105,7 +104,7 @@ preparation.transaction.finish();
 assert.ok(lowered);
 assert.equal(locationBindings, 3);
 const printed = spawnSync(printer, [...printerArguments, "-cwd", root], {
-  input: encodePrinterRequest([encodeTargetSourceFileForPrinting(lowered)]),
+  input: encodePrinterRequest([preparation.transaction.syntax.encode(lowered)]),
   maxBuffer: 1024 * 1024, timeout: 30_000,
 });
 assert.equal(printed.error, undefined);

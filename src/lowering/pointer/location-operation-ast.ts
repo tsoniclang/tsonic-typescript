@@ -1,18 +1,6 @@
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
+import type { AstReader, Node, PointerOperationFact, TargetFactory } from "@tsoniclang/tsts";
+import { KindEqualsToken } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  AsCallExpression,
-  AsTypeReferenceNode,
-  IsCallExpression,
-  IsTypeReferenceNode,
-  KindEqualsToken,
-  NewBinaryExpression,
-  NewExpressionWithTypeArguments,
-  NewToken,
-  NewVoidExpression,
-  NodeFactory_NewNodeList,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
 
 import type { FinalNodeLookup } from "../final-nodes.js";
 import type { GeneratedBindingName } from "../generated-names.js";
@@ -28,12 +16,12 @@ import {
 } from "./runtime-ast.js";
 
 export function lowerLocationPointerType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   updated: Node,
   runtimeAlias: GeneratedBindingName,
 ): Node {
-  const typeReference = IsTypeReferenceNode(updated)
-    ? AsTypeReferenceNode(updated)
+  const typeReference = factory.ast.is.IsTypeReferenceNode(updated)
+    ? factory.ast.as.AsTypeReferenceNode(updated)
     : undefined;
   if (
     typeReference === undefined ||
@@ -54,13 +42,13 @@ export function lowerLocationPointerType(
 
 export function lowerLocationPointerOperation(
   source: TargetSourceProgram,
-  factory: NodeFactory,
+  factory: TargetFactory,
   operation: PointerOperationFact,
   updated: Node,
   plan: PointerLoweringPlan,
   finalNodes: FinalNodeLookup,
 ): Node {
-  const call = IsCallExpression(updated) ? AsCallExpression(updated) : undefined;
+  const call = factory.ast.is.IsCallExpression(updated) ? factory.ast.as.AsCallExpression(updated) : undefined;
   if (call === undefined) {
     throw new PointerLoweringError(
       `${operation.operation} fact no longer owns a call expression`,
@@ -96,8 +84,7 @@ export function lowerLocationPointerOperation(
       );
     case "store": {
       requireArity(operation.operation, arguments_, 2);
-      const assignment = NewBinaryExpression(
-        factory,
+      const assignment = factory.createBinaryExpression(
         undefined,
         locationValue(
           factory,
@@ -105,11 +92,11 @@ export function lowerLocationPointerOperation(
           explicitLocationType(factory, operation, call, plan.runtimeAlias),
         ),
         undefined,
-        NewToken(factory, KindEqualsToken),
+        factory.createToken(KindEqualsToken),
         requiredElement(arguments_, 1),
       );
       return requiredNode(
-        NewVoidExpression(factory, assignment),
+        factory.createVoidExpression(assignment),
         "pointer store expression",
       );
     }
@@ -157,7 +144,7 @@ export function lowerLocationPointerOperation(
 }
 
 export function loweredProjectionArguments(
-  factory: NodeFactory,
+  factory: TargetFactory,
   arguments_: readonly Node[],
   operation: Extract<PointerOperationFact, { readonly operation: "project-pointer" }>,
   plan: PointerLoweringPlan,
@@ -179,11 +166,11 @@ export function loweredProjectionArguments(
 }
 
 function instantiatedCallable(
-  factory: NodeFactory,
+  factory: TargetFactory,
   finalNodes: FinalNodeLookup,
   original: Node,
 ): Node {
-  const call = IsCallExpression(original) ? AsCallExpression(original) : undefined;
+  const call = factory.ast.is.IsCallExpression(original) ? factory.ast.as.AsCallExpression(original) : undefined;
   if (call?.Expression === undefined) {
     throw new PointerLoweringError("forwarding converter lost its checked call");
   }
@@ -195,10 +182,9 @@ function instantiatedCallable(
   return typeArguments.length === 0
     ? target
     : requiredNode(
-      NewExpressionWithTypeArguments(
-        factory,
+      factory.createExpressionWithTypeArguments(
         target,
-        NodeFactory_NewNodeList(factory, typeArguments),
+        factory.createNodeList(typeArguments),
       ),
       "instantiated forwarding converter",
     );
@@ -219,9 +205,9 @@ function requiredFinalNode(
 }
 
 function explicitLocationType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   operation: PointerOperationFact,
-  call: NonNullable<ReturnType<typeof AsCallExpression>>,
+  call: NonNullable<ReturnType<AstReader["as"]["AsCallExpression"]>>,
   runtimeAlias: GeneratedBindingName,
 ): Node | undefined {
   if (operation.explicitPointeeTypeNode === undefined) {

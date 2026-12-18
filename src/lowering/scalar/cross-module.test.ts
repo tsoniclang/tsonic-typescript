@@ -1,20 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Node, Symbol } from "@tsonic/tsts";
-import {
-  AsAsExpression,
-  AsBinaryExpression,
-  AsCallExpression,
-  AsNewExpression,
-  AsPropertyAccessExpression,
-  AsVoidExpression,
-  encodeTargetSourceFileForPrinting,
-  IsAsExpression,
-  IsClassDeclaration,
-  IsNewExpression,
-  IsPropertyAccessExpression,
-} from "@tsonic/tsts/target-ast";
+import type { Node, Symbol } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -40,36 +27,36 @@ function next(value: number): number { evaluations += 1; return value; }
 export const result = [new ImportedScalar(next(42)).value, evaluations];
 `, { additionalFiles: { "/src/scalar.ts": transparentScalar } });
   const access = findNode(fixture.source, fixture.sourceFile, (node) =>
-    IsPropertyAccessExpression(node) &&
-    IsNewExpression(AsPropertyAccessExpression(node)?.Expression)
+    fixture.source.ast.is.IsPropertyAccessExpression(node) &&
+    fixture.source.ast.is.IsNewExpression(fixture.source.ast.as.AsPropertyAccessExpression(node)?.Expression)
   );
-  const construction = AsNewExpression(
-    AsPropertyAccessExpression(access)?.Expression,
+  const construction = fixture.source.ast.as.AsNewExpression(
+    fixture.source.ast.as.AsPropertyAccessExpression(access)?.Expression,
   );
   const reference = fixture.source.navigation.sourceReferenceFor(
     construction?.Expression,
   );
   assert.equal(reference?.project, true);
-  assert.ok(IsClassDeclaration(reference?.declaration));
+  assert.ok(fixture.source.ast.is.IsClassDeclaration(reference?.declaration));
   assert.equal(
     fixture.source.ast.getFileName(reference?.sourceFile),
     "/src/scalar.ts",
   );
 
   const plan = createScalarRepresentationPlan(fixture.source, "closed-direct");
-  const result = lowerScalarRepresentations(fixture.sourceFile, plan);
+  const result = lowerScalarRepresentations(fixture.syntax, fixture.sourceFile, plan);
   assert.equal(plan.syntacticProjectionCount, 1);
   assert.equal(plan.projectionCount, 1);
   assert.equal(plan.retainedProjectionCount, 0);
-  assert.equal(countNodes(fixture.source, result.sourceFile, IsNewExpression), 0);
-  const comma = findNode(fixture.source, result.sourceFile, (node) =>
-      fixture.source.ast.operatorKindName(node) === "KindCommaToken"
+  assert.equal(countNodes(fixture.syntax, result.sourceFile, fixture.syntax.ast.is.IsNewExpression), 0);
+  const comma = findNode(fixture.syntax, result.sourceFile, (node) =>
+      fixture.syntax.ast.operatorKindName(node) === "KindCommaToken"
   );
-  const binary = AsBinaryExpression(comma);
-  const target = AsVoidExpression(binary?.Left)?.Expression;
-  const argument = AsCallExpression(binary?.Right)?.Expression;
-  assert.equal(fixture.source.ast.text(target), "ImportedScalar");
-  assert.equal(fixture.source.ast.text(argument), "next");
+  const binary = fixture.syntax.ast.as.AsBinaryExpression(comma);
+  const target = fixture.syntax.ast.as.AsVoidExpression(binary?.Left)?.Expression;
+  const argument = fixture.syntax.ast.as.AsCallExpression(binary?.Right)?.Expression;
+  assert.equal(fixture.syntax.ast.text(target), "ImportedScalar");
+  assert.equal(fixture.syntax.ast.text(argument), "next");
 });
 
 test("retains an imported wrapper when its exported class binding changes", () => {
@@ -139,12 +126,12 @@ export const result = new Scalar(42).value;
   });
 
   const aliasPlan = createScalarRepresentationPlan(alias.source, "closed-direct");
-  const aliasResult = lowerScalarRepresentations(alias.sourceFile, aliasPlan);
+  const aliasResult = lowerScalarRepresentations(alias.syntax, alias.sourceFile, aliasPlan);
   const assertionKinds: string[] = [];
-  visit(alias.source, aliasResult.sourceFile, (node) => {
-    const assertion = IsAsExpression(node) ? AsAsExpression(node) : undefined;
+  visit(alias.syntax, aliasResult.sourceFile, (node) => {
+    const assertion = alias.syntax.ast.is.IsAsExpression(node) ? alias.syntax.ast.as.AsAsExpression(node) : undefined;
     if (assertion?.Type !== undefined) {
-      assertionKinds.push(alias.source.ast.kindName(assertion.Type));
+      assertionKinds.push(alias.syntax.ast.kindName(assertion.Type));
     }
   });
   assert.equal(aliasPlan.projectionCount, 4);
@@ -155,7 +142,7 @@ export const result = new Scalar(42).value;
     "KindBigIntKeyword",
   ]);
   assert.ok(
-    encodeTargetSourceFileForPrinting(aliasResult.sourceFile).byteLength > 0,
+    alias.syntax.encode(aliasResult.sourceFile).byteLength > 0,
   );
   const literalPlan = createScalarRepresentationPlan(
     literal.source,
@@ -194,7 +181,7 @@ export const result = [${Array.from(
 });
 
 function findNode(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   predicate: (node: Node) => boolean,
 ): Node {

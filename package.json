@@ -25,7 +25,7 @@
     "entry": "."
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "tsc -b packages/driver && node scripts/build.mjs",
     "test": "npm run build && bash scripts/run-guarded-suite.sh",
     "test:guarded": "bash scripts/run-guarded-test.sh"
   },
@@ -35,19 +35,22 @@
   "peerDependencies": {
     "@tsonic/source-core": "0.1.1",
     "@tsonic/target-api": "0.1.1",
-    "@tsonic/tsts": "0.1.1"
+    "@tsoniclang/tsts": "0.0.0"
   },
   "devDependencies": {
-    "@tsonic/source-core": "file:../tsonic/packages/source-core",
+    "@tsonic/source-core": "0.1.1",
     "@types/node": "26.6.11",
-    "@tsonic/host": "file:../tsonic/packages/host",
-    "@tsonic/target-api": "file:../tsonic/packages/target-api",
-    "@tsonic/tsts": "file:../tsts-legacy/packages/tsts",
+    "@tsonic/target-api": "0.1.1",
     "@tsonic/typescript-runtime": "file:../typescript-runtime",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "@tsoniclang/tsts": "file:../tsts",
+    "@tsonic/target-driver": "0.1.1"
   },
   "engines": {
     "node": ">=22.18.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ]
 }

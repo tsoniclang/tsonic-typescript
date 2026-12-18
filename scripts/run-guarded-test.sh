@@ -11,7 +11,7 @@ fi
 
 test_file="$1"
 shift
-if [[ "$test_file" != dist/*.test.js || ! -f "$test_file" ]]; then
+if [[ ! "$test_file" =~ ^(packages/(driver|source-core|target-api)/)?dist/[a-zA-Z0-9_./-]+\.test\.js$ || "$test_file" == *..* || ! -f "$test_file" ]]; then
   echo "guarded test requires one built dist/**/*.test.js file" >&2
   exit 64
 fi

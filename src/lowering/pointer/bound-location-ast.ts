@@ -1,20 +1,5 @@
-import type { Node } from "@tsonic/tsts";
-import {
-  KindEqualsGreaterThanToken,
-  KindEqualsToken,
-  NewArrowFunction,
-  NewBinaryExpression,
-  NewIdentifier,
-  NewObjectLiteralExpression,
-  NewParameterDeclaration,
-  NewToken,
-  NewVariableDeclaration,
-  NewVariableDeclarationList,
-  NewVariableStatement,
-  NodeFactory_NewNodeList,
-  NodeFlagsConst,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { Node, TargetFactory } from "@tsoniclang/tsts";
+import { KindEqualsGreaterThanToken, KindEqualsToken, NodeFlagsConst } from "@tsoniclang/tsts";
 
 import type { GeneratedBindingName } from "../generated-names.js";
 import { PointerLoweringError } from "./diagnostic.js";
@@ -22,13 +7,12 @@ import type { LocationBinding } from "./plan.js";
 import { runtimeCall } from "./runtime-ast.js";
 
 export function createBoundLocationDeclaration(
-  factory: NodeFactory,
+  factory: TargetFactory,
   binding: LocationBinding,
   runtimeAlias: GeneratedBindingName,
 ): Node {
   return requiredNode(
-    NewVariableDeclaration(
-      factory,
+    factory.createVariableDeclaration(
       requiredGeneratedIdentifier(factory, binding.locationName),
       undefined,
       undefined,
@@ -39,9 +23,8 @@ export function createBoundLocationDeclaration(
         [],
         [
           requiredNode(
-            NewObjectLiteralExpression(
-              factory,
-              NodeFactory_NewNodeList(factory, []),
+            factory.createObjectLiteralExpression(
+              factory.createNodeList([]),
               false,
             ),
             "location identity object",
@@ -56,14 +39,13 @@ export function createBoundLocationDeclaration(
 }
 
 export function createBoundLocationStatement(
-  factory: NodeFactory,
+  factory: TargetFactory,
   binding: LocationBinding,
   runtimeAlias: GeneratedBindingName,
 ): Node {
   const declarations = requiredNode(
-    NewVariableDeclarationList(
-      factory,
-      NodeFactory_NewNodeList(factory, [
+    factory.createVariableDeclarationList(
+      factory.createNodeList([
         createBoundLocationDeclaration(factory, binding, runtimeAlias),
       ]),
       NodeFlagsConst,
@@ -71,24 +53,23 @@ export function createBoundLocationStatement(
     "bound location declaration list",
   );
   return requiredNode(
-    NewVariableStatement(factory, undefined, declarations),
+    factory.createVariableStatement(undefined, declarations),
     "bound location statement",
   );
 }
 
 function createReadClosure(
-  factory: NodeFactory,
+  factory: TargetFactory,
   binding: LocationBinding,
 ): Node {
   return requiredNode(
-    NewArrowFunction(
-      factory,
+    factory.createArrowFunction(
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, []),
+      factory.createNodeList([]),
       undefined,
       undefined,
-      NewToken(factory, KindEqualsGreaterThanToken),
+      factory.createToken(KindEqualsGreaterThanToken),
       requiredIdentifier(factory, binding.sourceName),
     ),
     "bound location read closure",
@@ -96,12 +77,11 @@ function createReadClosure(
 }
 
 function createWriteClosure(
-  factory: NodeFactory,
+  factory: TargetFactory,
   binding: LocationBinding,
 ): Node {
   const writeParameter = requiredNode(
-    NewParameterDeclaration(
-      factory,
+    factory.createParameterDeclaration(
       undefined,
       undefined,
       requiredGeneratedIdentifier(factory, binding.writeName),
@@ -112,37 +92,35 @@ function createWriteClosure(
     "bound location write parameter",
   );
   const assignment = requiredNode(
-    NewBinaryExpression(
-      factory,
+    factory.createBinaryExpression(
       undefined,
       requiredIdentifier(factory, binding.sourceName),
       undefined,
-      NewToken(factory, KindEqualsToken),
+      factory.createToken(KindEqualsToken),
       requiredGeneratedIdentifier(factory, binding.writeName),
     ),
     "bound location write assignment",
   );
   return requiredNode(
-    NewArrowFunction(
-      factory,
+    factory.createArrowFunction(
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, [writeParameter]),
+      factory.createNodeList([writeParameter]),
       undefined,
       undefined,
-      NewToken(factory, KindEqualsGreaterThanToken),
+      factory.createToken(KindEqualsGreaterThanToken),
       assignment,
     ),
     "bound location write closure",
   );
 }
 
-function requiredIdentifier(factory: NodeFactory, name: string): Node {
-  return requiredNode(NewIdentifier(factory, name), `identifier ${name}`);
+function requiredIdentifier(factory: TargetFactory, name: string): Node {
+  return requiredNode(factory.createIdentifier(name), `identifier ${name}`);
 }
 
 function requiredGeneratedIdentifier(
-  factory: NodeFactory,
+  factory: TargetFactory,
   name: GeneratedBindingName,
 ): Node {
   return requiredIdentifier(factory, name.text);

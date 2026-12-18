@@ -1,33 +1,8 @@
-import type {
-  Node,
-  SourceFile,
-} from "@tsonic/tsts";
+import type { AstReader, Node, SourceFile } from "@tsoniclang/tsts";
+import { KindPropertyAccessExpression } from "@tsoniclang/tsts";
 import type {
   TargetSourceProgram,
 } from "@tsonic/target-api/source";
-import {
-  AsClassDeclaration,
-  AsConstructorDeclaration,
-  AsNewExpression,
-  AsParameterDeclaration,
-  AsPropertyAccessExpression,
-  AsPropertyDeclaration,
-  IsBlock,
-  IsClassDeclaration,
-  IsClassStaticBlockDeclaration,
-  IsConstructorDeclaration,
-  IsDecorator,
-  IsGetAccessorDeclaration,
-  IsIdentifier,
-  IsMethodDeclaration,
-  IsNewExpression,
-  IsPropertyAccessExpression,
-  IsPropertyDeclaration,
-  IsSemicolonClassElement,
-  IsSetAccessorDeclaration,
-  IsSpreadElement,
-  KindPropertyAccessExpression,
-} from "@tsonic/tsts/target-ast";
 import type { TargetProgramIndex } from "../program-index.js";
 import type { SourceIdentityResolver } from "../occurrence.js";
 import {
@@ -159,7 +134,7 @@ export function createScalarRepresentationPlan(
     scalarProjectionRetentionReasons,
   );
   for (const node of program.nodesOfKind(KindPropertyAccessExpression)) {
-    if (!isSyntacticProjection(node)) {
+    if (!isSyntacticProjection(source.ast, node)) {
       continue;
     }
     syntacticProjectionCount += 1;
@@ -272,24 +247,24 @@ function sealPlan(
   });
 }
 
-function isSyntacticProjection(node: Node): boolean {
-  if (!IsPropertyAccessExpression(node)) {
+function isSyntacticProjection(ast: AstReader, node: Node): boolean {
+  if (!ast.is.IsPropertyAccessExpression(node)) {
     return false;
   }
-  const access = AsPropertyAccessExpression(node);
+  const access = ast.as.AsPropertyAccessExpression(node);
   if (
     access === undefined ||
     access.QuestionDotToken !== undefined ||
     access.Expression === undefined ||
-    !IsNewExpression(access.Expression)
+    !ast.is.IsNewExpression(access.Expression)
   ) {
     return false;
   }
-  const construction = AsNewExpression(access.Expression);
+  const construction = ast.as.AsNewExpression(access.Expression);
   const arguments_ = construction?.Arguments?.Nodes ?? [];
   return arguments_.length === 1 &&
     arguments_[0] !== undefined &&
-    !IsSpreadElement(arguments_[0]);
+    !ast.is.IsSpreadElement(arguments_[0]);
 }
 
 function resolveProjection(
@@ -299,10 +274,10 @@ function resolveProjection(
   classProofs: Map<Node, TransparentClassResolution>,
   portableScalarKinds: Map<Node, ScalarPrimitiveKind | undefined>,
 ): ScalarProjectionDecision {
-  const access = AsPropertyAccessExpression(node);
+  const access = source.ast.as.AsPropertyAccessExpression(node);
   const construction = access?.Expression === undefined
     ? undefined
-    : AsNewExpression(access.Expression);
+    : source.ast.as.AsNewExpression(access.Expression);
   const constructorTarget = construction?.Expression;
   const argument = construction?.Arguments?.Nodes[0];
   if (
@@ -310,7 +285,7 @@ function resolveProjection(
     construction === undefined ||
     constructorTarget === undefined ||
     argument === undefined ||
-    !IsIdentifier(constructorTarget)
+    !source.ast.is.IsIdentifier(constructorTarget)
   ) {
     return retainProjection(node, "open-constructor-target");
   }
@@ -318,7 +293,7 @@ function resolveProjection(
   if (
     reference === undefined ||
     !reference.project ||
-    !IsClassDeclaration(reference.declaration)
+    !source.ast.is.IsClassDeclaration(reference.declaration)
   ) {
     return retainProjection(node, "open-constructor-target");
   }
@@ -362,20 +337,20 @@ function resolveProjection(
 
   const semantics = source.semantics.forNode(node);
   const property = semantics.operations.propertyAccess(node);
-  const call = semantics.operations.call(construction);
+  const call = semantics.operations.call(construction.node);
   const selectedParameter = call?.sourceSelectedSignatureParameters[0];
   const argumentBinding = call?.sourceArgumentBindings[0];
   const sourceArgument = call?.sourceArguments[0];
   if (
     property === undefined ||
     property.expression !== node ||
-    property.receiver.expression !== construction ||
+    property.receiver.expression !== construction.node ||
     property.selectedDeclaration !== classProof.parameterDeclaration ||
     property.accessMode !== "read" ||
     property.optionalChain ||
     property.callCallee ||
     call?.outcome !== "applicable" ||
-    call.call !== construction ||
+    call.call !== construction.node ||
     call.optionalChain ||
     call.sourceSelectedSignatureKind !== "resolved" ||
     semantics.declarations.signatureDeclaration(call.selectedSignature) !==
@@ -407,7 +382,7 @@ function resolveProjection(
   }
   const projection: ScalarProjectionPlan = Object.freeze({
     access: node,
-    construction,
+    construction: construction.node,
     constructorTarget,
     argument,
     classDeclaration,
@@ -428,7 +403,7 @@ function proveTransparentClass(
   declaration: Node,
   portableScalarKinds: Map<Node, ScalarPrimitiveKind | undefined>,
 ): TransparentClassResolution {
-  const classDeclaration = AsClassDeclaration(declaration);
+  const classDeclaration = source.ast.as.AsClassDeclaration(declaration);
   if (
     classDeclaration === undefined ||
     classDeclaration.name === undefined
@@ -458,31 +433,31 @@ function proveTransparentClass(
     return retainClass("mutable-class-binding");
   }
   const constructors = source.ast.members(declaration).filter((member) =>
-    member !== undefined && IsConstructorDeclaration(member)
+    member !== undefined && source.ast.is.IsConstructorDeclaration(member)
   );
   if (constructors.length !== 1) {
     return retainClass("observable-construction");
   }
   const constructorDeclaration = constructors[0];
-  const constructor = AsConstructorDeclaration(constructorDeclaration);
+  const constructor = source.ast.as.AsConstructorDeclaration(constructorDeclaration);
   const body = source.ast.body(constructorDeclaration);
   const parameters = source.ast.parameters(constructorDeclaration);
   if (
     constructorDeclaration === undefined ||
     constructor === undefined ||
     body === undefined ||
-    !IsBlock(body) ||
+    !source.ast.is.IsBlock(body) ||
     source.ast.statements(body).length !== 0 ||
     parameters.length !== 1
   ) {
     return retainClass("observable-construction");
   }
   const parameterDeclaration = parameters[0];
-  const parameter = AsParameterDeclaration(parameterDeclaration);
+  const parameter = source.ast.as.AsParameterDeclaration(parameterDeclaration);
   if (
     parameterDeclaration === undefined ||
     parameter === undefined ||
-    !IsIdentifier(parameter.name) ||
+    !source.ast.is.IsIdentifier(parameter.name) ||
     parameter.Type === undefined ||
     parameter.Initializer !== undefined ||
     parameter.DotDotDotToken !== undefined ||
@@ -548,14 +523,14 @@ function classMembersAreProjectionSafe(
     if (member === undefined || hasDecorator(source, member)) {
       return false;
     }
-    if (IsConstructorDeclaration(member) || IsSemicolonClassElement(member)) {
+    if (source.ast.is.IsConstructorDeclaration(member) || source.ast.is.IsSemicolonClassElement(member)) {
       continue;
     }
-    if (IsClassStaticBlockDeclaration(member)) {
+    if (source.ast.is.IsClassStaticBlockDeclaration(member)) {
       return false;
     }
-    if (IsPropertyDeclaration(member)) {
-      const property = AsPropertyDeclaration(member);
+    if (source.ast.is.IsPropertyDeclaration(member)) {
+      const property = source.ast.as.AsPropertyDeclaration(member);
       if (
         property === undefined ||
         property.Initializer !== undefined
@@ -565,9 +540,9 @@ function classMembersAreProjectionSafe(
       continue;
     }
     if (
-      IsMethodDeclaration(member) ||
-      IsGetAccessorDeclaration(member) ||
-      IsSetAccessorDeclaration(member)
+      source.ast.is.IsMethodDeclaration(member) ||
+      source.ast.is.IsGetAccessorDeclaration(member) ||
+      source.ast.is.IsSetAccessorDeclaration(member)
     ) {
       continue;
     }
@@ -590,5 +565,5 @@ function retainClass(
 }
 
 function hasDecorator(source: TargetSourceProgram, node: Node): boolean {
-  return source.ast.modifiers(node).some((modifier) => IsDecorator(modifier));
+  return source.ast.modifiers(node).some((modifier) => source.ast.is.IsDecorator(modifier));
 }

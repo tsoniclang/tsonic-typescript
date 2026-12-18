@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  encodeTargetSourceFileForPrinting,
-  IsAsExpression,
-  IsNewExpression,
-} from "@tsonic/tsts/target-ast";
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 
 import { canonicalTypeScriptOptimizationProfile } from "./profile.js";
 import {
@@ -49,22 +44,22 @@ test("composes pointer and scalar lowering in one target-AST traversal", () => {
   transaction.finish();
 
   const result = results.find((candidate) =>
-    fixture.source.ast.getFileName(candidate.sourceFile) === "/src/index.ts"
+    transaction.syntax.ast.getFileName(candidate.sourceFile) === "/src/index.ts"
   );
   assert.ok(result !== undefined);
   assert.equal(result.pointer.operationCount, 2);
   assert.equal(result.pointer.runtimeAlias, undefined);
   assert.equal(result.scalar.projectionCount, 1);
   assert.equal(
-    countCallsNamed(fixture.source, result.sourceFile, "allocatePointer"),
+    countCallsNamed(transaction.syntax, result.sourceFile, "allocatePointer"),
     0,
   );
   assert.equal(
-    countCallsNamed(fixture.source, result.sourceFile, "loadPointer"),
+    countCallsNamed(transaction.syntax, result.sourceFile, "loadPointer"),
     0,
   );
-  assert.equal(countNodes(result.sourceFile, fixture.source, IsNewExpression), 0);
-  assert.equal(countNodes(result.sourceFile, fixture.source, IsAsExpression), 1);
+  assert.equal(countNodes(result.sourceFile, transaction.syntax, transaction.syntax.ast.is.IsNewExpression), 0);
+  assert.equal(countNodes(result.sourceFile, transaction.syntax, transaction.syntax.ast.is.IsAsExpression), 1);
 });
 
 test("canonical transaction is byte-identical to canonical pointer lowering", () => {
@@ -87,8 +82,8 @@ test("canonical transaction is byte-identical to canonical pointer lowering", ()
   transaction.finish();
   assert.ok(transformed !== undefined);
   assert.deepEqual(
-    encodeTargetSourceFileForPrinting(transformed),
-    encodeTargetSourceFileForPrinting(canonical.sourceFile),
+    transaction.syntax.encode(transformed),
+    canonical.syntax.encode(canonical.sourceFile),
   );
 });
 
@@ -145,27 +140,27 @@ export function local(Table: { id(value: number): number }): number {
   for (const file of files) {
     const result = transaction.lower(file);
     if (file !== fixture.sourceFile) continue;
-    visit(source, result.sourceFile, node => {
-      if (source.ast.is.IsVariableDeclaration(node)) {
-        const initializer = source.ast.as.AsVariableDeclaration(node)?.Initializer;
-        if (initializer !== undefined && source.ast.is.IsPropertyAccessExpression(initializer)) {
-          const property = source.ast.as.AsPropertyAccessExpression(initializer);
-          assert.equal(source.ast.text(property?.Expression), "Table");
-          assert.equal(source.ast.text(property?.name), "id");
-          reads.push(source.ast.text(source.ast.name(node)));
+    visit(transaction.syntax, result.sourceFile, node => {
+      if (transaction.syntax.ast.is.IsVariableDeclaration(node)) {
+        const initializer = transaction.syntax.ast.as.AsVariableDeclaration(node)?.Initializer;
+        if (initializer !== undefined && transaction.syntax.ast.is.IsPropertyAccessExpression(initializer)) {
+          const property = transaction.syntax.ast.as.AsPropertyAccessExpression(initializer);
+          assert.equal(transaction.syntax.ast.text(property?.Expression), "Table");
+          assert.equal(transaction.syntax.ast.text(property?.name), "id");
+          reads.push(transaction.syntax.ast.text(transaction.syntax.ast.name(node)));
         }
       }
-      if (!source.ast.is.IsCallExpression(node)) return;
-      const call = source.ast.as.AsCallExpression(node);
+      if (!transaction.syntax.ast.is.IsCallExpression(node)) return;
+      const call = transaction.syntax.ast.as.AsCallExpression(node);
       const target = call?.Expression;
       explicit += call?.TypeArguments?.Nodes.length ?? 0;
       if (target === undefined) return;
-      const name = source.ast.is.IsPropertyAccessExpression(target)
-        ? source.ast.as.AsPropertyAccessExpression(target)?.name
+      const name = transaction.syntax.ast.is.IsPropertyAccessExpression(target)
+        ? transaction.syntax.ast.as.AsPropertyAccessExpression(target)?.name
         : target;
-      names.push(source.ast.text(name));
+      names.push(transaction.syntax.ast.text(name));
     });
-    encodeTargetSourceFileForPrinting(result.sourceFile);
+    transaction.syntax.encode(result.sourceFile);
   }
   transaction.finish();
   assert.equal(names.length, 4);
@@ -210,9 +205,9 @@ export const local = Table.own();`,
   const seen: string[] = [];
   for (const file of files) {
     const result = transaction.lower(file);
-    const fileName = source.ast.getFileName(file);
-    visit(source, result.sourceFile, node => {
-      const { ast } = source;
+    const fileName = transaction.syntax.ast.getFileName(file);
+    visit(transaction.syntax, result.sourceFile, node => {
+      const { ast } = transaction.syntax;
       if (ast.is.IsCallExpression(node)) {
         const expr = ast.as.AsCallExpression(node)?.Expression;
         if (expr !== undefined && ast.is.IsIdentifier(expr)) seen.push(fileName + ":call:" + ast.text(expr));
@@ -224,7 +219,7 @@ export const local = Table.own();`,
         seen.push(fileName + ":edge:" + ast.text(ast.name(node)));
       }
     });
-    encodeTargetSourceFileForPrinting(result.sourceFile);
+    transaction.syntax.encode(result.sourceFile);
   }
   transaction.finish();
   assert.deepEqual(seen.sort(), [
@@ -262,13 +257,13 @@ export class Actions {
   const targets: string[] = [];
   for (const file of files) {
     const result = transaction.lower(file);
-    visit(source, result.sourceFile, node => {
-      if (source.ast.is.IsCallExpression(node)) {
-        targets.push(source.ast.text(source.ast.as.AsCallExpression(node)?.Expression));
+    visit(transaction.syntax, result.sourceFile, node => {
+      if (transaction.syntax.ast.is.IsCallExpression(node)) {
+        targets.push(transaction.syntax.ast.text(transaction.syntax.ast.as.AsCallExpression(node)?.Expression));
       }
-      if (source.ast.is.IsVariableDeclaration(node)) targets.push(source.ast.text(source.ast.name(node)));
+      if (transaction.syntax.ast.is.IsVariableDeclaration(node)) targets.push(transaction.syntax.ast.text(transaction.syntax.ast.name(node)));
     });
-    encodeTargetSourceFileForPrinting(result.sourceFile);
+    transaction.syntax.encode(result.sourceFile);
   }
   transaction.finish();
   assert.deepEqual(targets, ["$Actions$increment", "$Actions$increment"]);
@@ -300,16 +295,16 @@ export const second = Box.to(Box.from(Box.increment(input())));
   for (const file of files) {
     const result = transaction.lower(file);
     if (file !== fixture.sourceFile) continue;
-    visit(source, result.sourceFile, node => {
-      if (source.ast.is.IsPropertyAccessExpression(node)) {
-        evaluations.push(source.ast.text(source.ast.as.AsPropertyAccessExpression(node)?.name));
+    visit(transaction.syntax, result.sourceFile, node => {
+      if (transaction.syntax.ast.is.IsPropertyAccessExpression(node)) {
+        evaluations.push(transaction.syntax.ast.text(transaction.syntax.ast.as.AsPropertyAccessExpression(node)?.name));
       }
-      if (source.ast.is.IsCallExpression(node)) {
-        const target = source.ast.as.AsCallExpression(node)?.Expression;
-        if (target !== undefined && source.ast.is.IsIdentifier(target)) bindings.push(source.ast.text(target));
+      if (transaction.syntax.ast.is.IsCallExpression(node)) {
+        const target = transaction.syntax.ast.as.AsCallExpression(node)?.Expression;
+        if (target !== undefined && transaction.syntax.ast.is.IsIdentifier(target)) bindings.push(transaction.syntax.ast.text(target));
       }
     });
-    encodeTargetSourceFileForPrinting(result.sourceFile);
+    transaction.syntax.encode(result.sourceFile);
   }
   transaction.finish();
   assert.deepEqual(evaluations.sort(), ["from", "from", "increment", "storage", "to", "to"]);
@@ -429,7 +424,7 @@ function requireTransaction(
 
 function countNodes(
   root: Node,
-  source: ReturnType<typeof checkedPointerFixture>["source"],
+  source: Parameters<typeof visit>[0],
   predicate: (node: Node) => boolean,
 ): number {
   let count = 0;

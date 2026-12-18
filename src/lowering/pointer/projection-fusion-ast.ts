@@ -1,17 +1,6 @@
-import type { Node } from "@tsonic/tsts";
+import type { Node, TargetFactory } from "@tsoniclang/tsts";
+import { KindEqualsToken } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  KindEqualsToken,
-  NewBinaryExpression,
-  NewCallExpression,
-  NewIdentifier,
-  NewNonNullExpression,
-  NewPropertyAccessExpression,
-  NewToken,
-  NewVoidExpression,
-  NodeFactory_NewNodeList,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
 
 import type { FinalNodeLookup } from "../final-nodes.js";
 import { PointerLoweringError } from "./diagnostic.js";
@@ -20,17 +9,15 @@ import type { PointerProjectionFusion } from "./projection-fusion.js";
 
 export function lowerPointerProjectionFusion(
   source: TargetSourceProgram,
-  factory: NodeFactory,
+  factory: TargetFactory,
   fusion: PointerProjectionFusion,
   finalNodes: FinalNodeLookup,
 ): Node {
   const projection = fusion.projection;
   const sourceStorage = requiredNode(
-    NewPropertyAccessExpression(
-      factory,
+    factory.createPropertyAccessExpression(
       requiredNode(
-        NewNonNullExpression(
-          factory,
+        factory.createNonNullExpression(
           finalized(
             finalNodes,
             projection.pointerExpression,
@@ -69,12 +56,11 @@ export function lowerPointerProjectionFusion(
     );
   }
   const assignment = requiredNode(
-    NewBinaryExpression(
-      factory,
+    factory.createBinaryExpression(
       undefined,
       sourceStorage,
       undefined,
-      NewToken(factory, KindEqualsToken),
+      factory.createToken(KindEqualsToken),
       call(
         factory,
         finalized(
@@ -94,23 +80,22 @@ export function lowerPointerProjectionFusion(
     "projection store assignment",
   );
   return requiredNode(
-    NewVoidExpression(factory, assignment),
+    factory.createVoidExpression(assignment),
     "projection store result",
   );
 }
 
 function call(
-  factory: NodeFactory,
+  factory: TargetFactory,
   target: Node,
   arguments_: readonly Node[],
 ): Node {
   return requiredNode(
-    NewCallExpression(
-      factory,
+    factory.createCallExpression(
       target,
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, [...arguments_]),
+      factory.createNodeList([...arguments_]),
       0,
     ),
     "projection fusion call",
@@ -125,8 +110,8 @@ function finalized(
   return requiredNode(finalNodes.forOriginal(original), subject);
 }
 
-function requiredIdentifier(factory: NodeFactory, name: string): Node {
-  return requiredNode(NewIdentifier(factory, name), `identifier ${name}`);
+function requiredIdentifier(factory: TargetFactory, name: string): Node {
+  return requiredNode(factory.createIdentifier(name), `identifier ${name}`);
 }
 
 function requiredNode(node: Node | undefined, subject: string): Node {
