@@ -1,5 +1,5 @@
 import type { Node, SourceFile } from "@tsonic/tsts";
-import { transformTargetSourceFile } from "@tsonic/tsts/target-ast";
+import { transformTargetSourceFile, type TargetAstRewrite } from "@tsonic/tsts/target-ast";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -11,6 +11,7 @@ import {
   type FinalNodeJournal,
 } from "./final-nodes.js";
 import { createProgramGeneratedNames } from "./generated-names.js";
+import { planStaticCalls } from "./representation/static-calls.js";
 import {
   createClosedPointerFlowPlan,
 } from "./pointer/flow-plan.js";
@@ -93,6 +94,7 @@ export interface TypeScriptLoweringTransaction {
 }
 
 interface SourceRewritePlan {
+  readonly staticCalls: TargetAstRewrite | undefined;
   readonly finalNodes: FinalNodeJournal;
   readonly sourcePrimitives: SourcePrimitiveRewriter;
   readonly pointer: PointerRewriteSession;
@@ -169,6 +171,10 @@ export function prepareTypeScriptLowering(
     profile.representationProjections,
     identities.forFile,
   );
+  const staticCalls = planStaticCalls(
+    source, program, generatedNames, identities.forFile, profile.stableStaticCalls,
+    call => pointerProjectionCallables.eliminatesInvocation(call) || representationPlan.eliminatesInvocation(call),
+  );
   const nilCheckPlan = createDominatingNilCheckPlan(
     source,
     program,
@@ -198,6 +204,7 @@ export function prepareTypeScriptLowering(
     try {
       const finalNodes = createFinalNodeJournal();
       plans.set(sourceFile, Object.freeze({
+        staticCalls: staticCalls.get(sourceFile),
         finalNodes,
         sourcePrimitives: createSourcePrimitiveRewriter(
           sourcePrimitivePlan,
@@ -340,13 +347,16 @@ function createTransaction(
             representationResult,
             factory,
           );
+          const result = nilCheckResult !== undefined && plan.staticCalls !== undefined
+            ? plan.staticCalls(original, nilCheckResult, factory)
+            : nilCheckResult;
           return plan.finalNodes.record(
             original,
-            nilCheckResult === undefined
+            result === undefined
               ? undefined
               : finalizeModuleBindingRewrite(
                 original,
-                nilCheckResult,
+                result,
                 plan.sourcePrimitives.removesModuleBinding(original) ||
                   plan.pointer.removesModuleBinding(original),
               ),

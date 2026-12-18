@@ -56,6 +56,7 @@ export interface RepresentationProjectionPlan {
   >[];
   readonly identityCallables: IdentityCallablePlan;
   readonly storedFlows: StoredRepresentationFlowPlan;
+  eliminatesInvocation(call: Node): boolean;
   rewriteFor(call: Node): RepresentationProjectionRewrite | undefined;
   rewritesFor(sourceFile: SourceFile): readonly RepresentationProjectionRewrite[];
 }
@@ -222,6 +223,13 @@ function sealPlan(
     fallbackReasons,
     identityCallables,
     storedFlows,
+    eliminatesInvocation(call: Node): boolean {
+      if (byCall.has(call) || storedFlows.constructionFor(call) !== undefined ||
+          identityCallables.specializationForParameterCall(call) !== undefined) return true;
+      const parent = source.ast.parent(call);
+      return parent !== undefined && byCall.get(parent)?.kind === "inverse" &&
+        source.ast.as.AsCallExpression(parent)?.Arguments?.Nodes[0] === call;
+    },
     rewriteFor(call: Node): RepresentationProjectionRewrite | undefined {
       return byCall.get(call);
     },

@@ -63,6 +63,20 @@ still optimize without weakening any retained boundary.
 
 Direct identity hashing must agree with bound-location and managed-raw hashing,
 return zero for nil, evaluate operands once, and introduce no hash closure.
+Stable static calls must distinguish a class from a shadowing parameter,
+retain receiver-dependent and private calls and first-class references,
+and reuse a single collision-free binding for repeated and generic calls.
+Reject writes, early static initialization, stale counts and crossed
+documents. Check the printed program against the original behavior and
+measure cold execution, including the cost of creating the bindings.
+For project calls, verify direct and aliased imports, named re-exports,
+repeated calls and collisions in separate modules. Keep unused methods
+out of the transport, verify method identity and unchanged dependency
+order and reject observed namespaces and stale local-only counts.
+Combine project binding with pointer forwarding, identity, direct inverse and stored
+projection. Count only surviving invocations and retain evaluation of
+the original projected callees without adding method bindings.
+
 Forwarding projection proof must distinguish explicit generic instantiation
 from implicit contextual instantiation, retain transformed type arguments in
 both ordinary and property-fused projections, and strictly check printed output.
@@ -90,6 +104,17 @@ Replacement proof must also combine two disconnected flows of one exact class:
 one unstable component remains canonical while one stable addressed component
 uses the replacement. Suppressing the stable component because of its sibling,
 or optimizing the unstable sibling, must fail at the focused planner gate.
+
+For a certified storage field, take addresses through two structurally
+identical record types in a different document. Only the named field may
+retain its referent. Exercise direct field and indirect pointer writes and
+reject a mutable, uninitialized, inferred or interface-based owner and
+an optional field even when the address producer has narrowed it.
+
+Install a directly imported function on a static readonly field and call it
+through a second pointer after replacing the pointee. Check the generated
+reader and owner together. A mutable binding, initializer call, class static
+block or additional instance storage must not acquire this permission.
 
 Representation-transport proof must compare the canonical external boundary
 with one certified generic kernel. The exact module, export, declaration,

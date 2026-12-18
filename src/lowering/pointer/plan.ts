@@ -146,7 +146,8 @@ export function createPointerLoweringPlan(
     Node,
     ProjectedPropertyLocationFusion
   >();
-  let usesRuntimeValue = [...memory.rewrites.values()].some(rewrite => memoryRuntimeImport(rewrite) === "value");
+  let usesRuntimeValue = (flowPlan?.pointerKeyMapsFor(sourceFile).length ?? 0) !== 0 ||
+    [...memory.rewrites.values()].some(rewrite => memoryRuntimeImport(rewrite) === "value");
 
   for (const node of nodes) {
     const directObjectReplacement = flowPlan?.directObjectReplacementFor(node);

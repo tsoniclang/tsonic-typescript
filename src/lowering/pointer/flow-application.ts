@@ -10,6 +10,7 @@ import { memoryRuntimeImport } from "./memory/runtime-import.js";
 export function pointerLoweringPlanUsesRuntime(
   plan: PointerLoweringPlan,
 ): boolean {
+  if (plan.usesRuntimeValue) return true;
   if ([...plan.memory.rewrites.values()].some(rewrite => memoryRuntimeImport(rewrite) !== "none")) return true;
   if (plan.rawPointerOperations.size !== 0 || plan.rawPointerTypes.size !== 0) {
     return true;

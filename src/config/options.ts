@@ -4,6 +4,7 @@ import {
   canonicalTypeScriptOptimizationProfile,
   createTypeScriptOptimizationProfile,
   type StableField,
+  type StableStaticCalls,
   type TypeScriptOptimizationProfile,
 } from "../lowering/profile.js";
 import type {
@@ -114,11 +115,13 @@ function readOptimizationOptions(value: unknown): TypeScriptOptimizationProfile 
       "scalarProjections",
       "representationProjections",
       "stableFields",
+      "stableStaticCalls",
     ]),
     "TypeScript target optimizations",
   );
   return createTypeScriptOptimizationProfile({
     stableFields: readStableFields(value["stableFields"]),
+    stableStaticCalls: readStableStaticCalls(value["stableStaticCalls"]),
     pointerFlows: readClosedChoice(
       value["pointerFlows"],
       "pointerFlows",
@@ -151,6 +154,21 @@ function readStableFields(value: unknown): readonly StableField[] {
       throw new Error("Invalid stable field declaration");
     }
     return { document, owner, field, addressDocument, addresses };
+  });
+}
+
+function readStableStaticCalls(value: unknown): readonly StableStaticCalls[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("Stable static calls must be an array");
+  const keys = new Set(["document", "owner", "calls"]);
+  return value.map((row: unknown) => {
+    if (!isRecord(row)) throw new Error("Stable static calls require an object");
+    rejectUnknownKeys(row, keys, "Stable static calls");
+    const { document, owner, calls } = row;
+    if (typeof document !== "string" || typeof owner !== "string" || typeof calls !== "number") {
+      throw new Error("Invalid stable static calls");
+    }
+    return { document, owner, calls };
   });
 }
 

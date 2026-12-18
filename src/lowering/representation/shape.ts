@@ -297,7 +297,7 @@ function directCallCandidate(
   });
 }
 
-function directTargetDeclaration(
+export function directTargetDeclaration(
   source: TargetSourceProgram,
   target: Node,
 ): Node | undefined {

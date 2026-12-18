@@ -78,6 +78,51 @@ export function read(first: Owner, second: Other): number {
   assert.throws(() => configured("", "Owner", 1, true), /replaceable parent/);
 });
 
+test("stable record claims select the declared field, not a structurally identical peer", () => {
+  const configured = (declaration: string, mutation = "") => {
+    const { source, sourceFile } = checkedPointerFixture(`import { addressOf, loadPointer, storePointer } from "./markers.js";
+import { Storage, Peer, Item } from "./storage.js";
+export function view(input: Storage, other: Peer): number {
+  const record = input;
+  const peer = other;
+  if (record.item === undefined) return 0;
+  const first = addressOf(record.item);
+  const second = addressOf(peer.item);
+  record.item.count++;
+  ${mutation}
+  return loadPointer(first).count + loadPointer(second).count;
+}`, {
+      "/src/storage.ts": `export class Item { count = 0; }
+${declaration}
+export type Storage = typeof Storage;
+export const Peer: { item: Item } = { item: new Item() };
+export type Peer = typeof Peer;`,
+    });
+    const document = source.documents.forFile(sourceFileNamed(source, "/src/storage.ts")).identity;
+    const addressDocument = source.documents.forFile(sourceFile).identity;
+    const plan = createFixturePointerFlowPlan(source, undefined, [
+      { document, owner: "Storage", field: "item", addressDocument, addresses: 1 },
+    ]);
+    const lowered = lowerPointers(source, sourceFile, plan).sourceFile;
+    return (name: string) => countCallsNamed(source, lowered, name);
+  };
+  const declared = "export const Storage: { item: Item } = { item: new Item() };";
+  const calls = configured(declared);
+  assert.equal(calls("stablePropertyLocation"), 1);
+  assert.equal(calls("propertyLocation"), 1);
+  assert.throws(() => configured(declared, "record.item = new Item();"), /writ/);
+  assert.throws(() => configured(declared, "storePointer(first, new Item());"), /store/);
+  for (const other of [
+    "export let Storage: { item: Item } = { item: new Item() };",
+    "export const Storage = { item: new Item() };",
+    "export declare const Storage: { item: Item };",
+    "export const Storage: { item?: Item } = { item: new Item() };",
+    "interface RecordType { item: Item } export const Storage: RecordType = { item: new Item() };",
+  ]) {
+    assert.throws(() => configured(other), /expected 1/);
+  }
+});
+
 test("uses a direct object for stable addressed property storage", () => {
   const fixture = checkedPointerFixture(`import type { Pointer } from "./markers.js";
 import { addressOf, loadPointer } from "./markers.js";

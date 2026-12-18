@@ -235,12 +235,47 @@ checked source and facts
     -> prepare every source rewrite
     -> one AST traversal per source
          source primitive -> pointer -> scalar -> representation
-         -> nil-check contraction -> module-binding finalization
+         -> nil-check contraction -> stable static calls -> module-binding finalization
     -> exact plan-consumption joins
     -> bounded external-AST encoding batches
     -> configured printer
     -> atomic artifact publication
 ```
+
+With closed-direct representation selected, a project may certify stable
+static calls. Each claim names a document, a top-level class in it and
+the exact number of eligible calls across the checked project. The
+pointer plan owns the calls turned into converter references. The
+representation plan owns eliminated calls, including both sides of an
+inverse pair and stored constructions. Their retained callee evaluations
+are not invocations and must not create static bindings. The project
+must establish for
+its complete input that the class and its static methods are immutable,
+including through aliases, dynamic code and external consumers. No such
+assumption is made from ordinary TypeScript method syntax. A known binding
+write, decoration, computed name, base class, static block or static
+initializer invalidates the class selection.
+
+Only direct non-optional calls whose receiver resolves
+to the class and whose selected signature resolves to the exact public
+method body qualify. An explicit receiver parameter or any `this` or
+`super` in the method keeps the original dispatch. For each selected
+method, bind the original function once in a collision-free module
+constant immediately after the class. Use the binding as the call target
+without changing arguments, type arguments or evaluation order. The
+original methods and first-class references retain their exact identity.
+No generated wrapper or runtime table is required. Stale counts or lost
+declarations or calls reject publication.
+
+Across files, the project must own the whole bundled module graph and
+keep the affected module namespaces private. Transport the live binding
+only along the original named import and named re-export lists, with
+each checked module export resolving to the same class declaration.
+Reserve a name at every step. Do not add dependencies, read an imported
+class eagerly, change module evaluation order or export local-only
+bindings. A missing link, dynamic import, namespace observation or
+wildcard exposure invalidates sharing. Ordinary public libraries cannot
+certify unobserved namespaces for their published modules.
 
 Eliding a representation call must preserve the checked type as well as the
 runtime value. Compare the actual argument at the start of the substitution
@@ -339,9 +374,14 @@ The project must invalidate this assumption with its reviewed input. It
 is not a general inference from absence of visible writes.
 
 With closed pointer planning selected, each contract names a source
-declaration document, top-level class, instance field, address document
-and exact count of ordinary address operations there. Both identities
-come from the original checked address fact. A factory and a reflective
+declaration document, top-level owner, field, address document and exact
+count of ordinary address operations there. Both identities come from
+the original checked address fact. The field is either a class instance
+property or a required property signature in the explicit record type of
+an initialized, unwritten top-level constant. In the latter case the
+constant names the declaring record, not the addressed instance. An
+inferred shape, a shared interface, a nested annotation or an optional
+property cannot establish that ownership. A factory and a reflective
 visitor can take addresses of the same field through different parents.
 Only the contracted producer may retain its value. Reject ambiguous or unmatched claims, changed counts,
 known writes, projections, nested locations and registered memory views.
@@ -359,6 +399,11 @@ closed component may select:
   every mutable instance field as a public constructor property. The target
   then adds one collision-free instance replacement method and rewrites every
   admitted store to that method, preserving object identity for all aliases.
+  An undecorated, named static readonly field initialized by an identifier
+  resolving to a project function with a body installs code on the class,
+  not storage on the instance. Neither binding may be reassigned. Keep the
+  initializer and the call intact; do not copy the static field or use its
+  presence to infer whether the function's pointer flow is closed.
   The shape capability is class-owned while admission is component-owned: a
   blocker in one disconnected component retains that component canonically but
   cannot erase the proved capability for another component of the same class.
@@ -380,10 +425,22 @@ receives no root-location class.
 
 Direct pointer-key maps require one checked hash and equality pair in
 each of the private entry search, store and deletion methods. Only the
-two lookup methods consume the borrowed search result. Store declares
-its copied entry after the replacement check; delete owns its collision
-index. Lower the whole map to identity-and-key storage only when these
-uses, the storage bindings and the copy operations are resolved together.
+two lookup methods consume the borrowed search result. The hash table
+holds the first typed entry of each chain directly. Its constructor, empty
+storage construction and aliases must agree on the same key/value entry
+declaration. The key is immutable. Both data fields and the recursive
+link must bind to that declaration's own parameters in order. An external
+type without those checked references cannot select this optimization.
+Store declares its copied entry after the replacement check;
+delete unlinks the match. Lower the whole map to identity-and-key storage
+only when these uses, the storage bindings and the copy operations are
+resolved together.
+The selected map uses the runtime LocationMap. Index the first address of
+an identity directly in insertion order. Only a second distinct field of
+that identity needs an additional slot. A field retains its position when
+the first is removed. A new insertion always appends. The target retains
+copy operations and nil behavior; the runtime indexes the original address
+and never reads its pointee or infers the address from the stored copy.
 
 The replacement proof rejects inheritance, heritage consumers, decorators,
 accessors, computed or private state, nonempty constructors, omitted mutable

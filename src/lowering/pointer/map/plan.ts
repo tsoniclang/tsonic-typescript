@@ -5,15 +5,11 @@ import type {
 } from "@tsonic/tsts";
 import {
   AsCallExpression,
-  AsArrayTypeNode,
   AsConstructorDeclaration,
   AsMethodDeclaration,
   AsNewExpression,
   AsParameterDeclaration,
   AsReturnStatement,
-  AsTupleTypeNode,
-  AsTypeReferenceNode,
-  AsUnionTypeNode,
   IsBlock,
   IsCallExpression,
   IsClassDeclaration,
@@ -25,14 +21,11 @@ import {
 } from "@tsonic/tsts/target-ast";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
-import type {
-  GeneratedBindingName,
-  ProgramGeneratedNames,
-} from "../../generated-names.js";
 import type { PointerTypedFactLedger } from "../flow-fact-ledger.js";
 import type { PointerFlowRepresentation } from "../flow-representation.js";
 import type { PointerPlanningLedger } from "../planning-ledger.js";
 import { exactStorageAliasTypeNodes } from "./aliases.js";
+import { storedValueType } from "./storage-shape.js";
 import {
   exactDirectEntryMethodPlan,
   type DirectEntryMethodPlan,
@@ -42,7 +35,6 @@ import {
 export interface CanonicalPointerKeyMapPlan {
   readonly classDeclaration: Node;
   readonly sourceFile: SourceFile;
-  readonly helperName: GeneratedBindingName;
   readonly constructorDeclaration: Node;
   readonly storageParameter: Node;
   readonly storageConstruction: Node;
@@ -90,13 +82,11 @@ const noPlans = Object.freeze([]) as readonly CanonicalPointerKeyMapPlan[];
 export function planCanonicalPointerKeyMaps(
   source: TargetSourceProgram,
   facts: PointerTypedFactLedger,
-  generatedNames: ProgramGeneratedNames,
   representationFor: (node: Node | undefined) => PointerFlowRepresentation,
   ledger: PointerPlanningLedger,
 ): CanonicalPointerKeyMapPlans {
   const candidates = new Map<Node, CandidateOperations>();
   const rejectedClasses = new Set<Node>();
-  const helperNames = new Map<SourceFile, GeneratedBindingName>();
   for (const entry of facts.operationEntries) {
     ledger.record("representation");
     const operation = entry.fact;
@@ -149,8 +139,6 @@ export function planCanonicalPointerKeyMaps(
     ledger.record("representation");
     const plan = completeMapPlan(
       source,
-      generatedNames,
-      helperNames,
       classDeclaration,
       candidate,
     );
@@ -214,8 +202,6 @@ export function planCanonicalPointerKeyMaps(
 
 function completeMapPlan(
   source: TargetSourceProgram,
-  generatedNames: ProgramGeneratedNames,
-  helperNames: Map<SourceFile, GeneratedBindingName>,
   classDeclaration: Node,
   candidate: CandidateOperations,
 ): CanonicalPointerKeyMapPlan | undefined {
@@ -287,17 +273,20 @@ function completeMapPlan(
   );
   const hashParameter = source.ast.parameters(hashMethod)[0];
   const keyTypeNode = AsParameterDeclaration(hashParameter)?.Type;
-  const valueTypeNode = storageValueType(
-    AsParameterDeclaration(storageParameter)?.Type,
-  );
   if (
     storageConstruction === undefined ||
     storageAliasTypeNodes === undefined ||
-    keyTypeNode === undefined ||
-    valueTypeNode === undefined
+    keyTypeNode === undefined
   ) {
     return undefined;
   }
+  const valueTypeNode = storedValueType(
+    source,
+    AsParameterDeclaration(storageParameter)?.Type,
+    storageConstruction,
+    storageAliasTypeNodes,
+  );
+  if (valueTypeNode === undefined) return undefined;
   const sourceFile = source.ast.getSourceFile(classDeclaration);
   if (sourceFile === undefined || source.ast.isDeclarationFile(sourceFile)) {
     return undefined;
@@ -316,15 +305,9 @@ function completeMapPlan(
   if (directEntries === undefined) {
     return undefined;
   }
-  let helperName = helperNames.get(sourceFile);
-  if (helperName === undefined) {
-    helperName = generatedNames.forFile(sourceFile).reserve("$PointerMapStorage");
-    helperNames.set(sourceFile, helperName);
-  }
   return Object.freeze({
     classDeclaration,
     sourceFile,
-    helperName,
     constructorDeclaration,
     storageParameter,
     storageConstruction,
@@ -462,17 +445,6 @@ function validStorageParameter(
     IsIdentifier(parsed.name) &&
     source.ast.hasModifierKind(parameter, "private") &&
     source.ast.hasModifierKind(parameter, "readonly");
-}
-
-function storageValueType(type: Node | undefined): Node | undefined {
-  const union = AsUnionTypeNode(type);
-  const storage = union?.Types?.Nodes.find((member) =>
-    member !== undefined && AsTypeReferenceNode(member) !== undefined
-  );
-  const bucket = AsTypeReferenceNode(storage)?.TypeArguments?.Nodes[1];
-  const entry = AsArrayTypeNode(bucket)?.ElementType;
-  const elements = AsTupleTypeNode(entry)?.Elements?.Nodes ?? [];
-  return elements.length === 2 ? elements[1] : undefined;
 }
 
 function soleStorageConstruction(

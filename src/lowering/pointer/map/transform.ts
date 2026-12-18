@@ -1,50 +1,34 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node } from "@tsonic/tsts";
 import {
-  AsArrayTypeNode,
   AsConstructorDeclaration,
-  AsNewExpression,
   AsParameterDeclaration,
-  AsSourceFile,
-  AsTupleTypeNode,
-  AsTypeReferenceNode,
-  AsUnionTypeNode,
-  IsImportDeclaration,
-  KindUndefinedKeyword,
   NodeFactory_NewNodeList,
   NodeFactory_UpdateConstructorDeclaration,
   NodeFactory_UpdateParameterDeclaration,
-  NodeFactory_UpdateSourceFile,
 } from "@tsonic/tsts/target-ast";
 import type { NodeFactory } from "@tsonic/tsts/target-ast";
 
 import type { FinalNodeLookup } from "../../final-nodes.js";
+import type { GeneratedBindingName } from "../../generated-names.js";
 import { PointerLoweringError } from "../diagnostic.js";
 import type {
   CanonicalPointerKeyMapPlan,
   CanonicalPointerKeyMapRewrite,
 } from "./plan.js";
 import {
-  canonicalPointerMapStorageClass,
   canonicalPointerMapStorageConstruction,
   canonicalPointerMapStorageType,
 } from "./storage-ast.js";
 import { rewriteDirectEntryMethod } from "./direct-entry-ast.js";
+import { constructedEntry, storageShape } from "./storage-shape.js";
 
 export interface CanonicalPointerKeyMapConsumption {
   readonly rewrittenNodes: Set<Node>;
-  helperInserted: boolean;
-}
-
-interface StorageShape {
-  readonly keyType: Node;
-  readonly valueType: Node;
-  readonly undefinedType: Node;
 }
 
 export function createCanonicalPointerKeyMapConsumption(): CanonicalPointerKeyMapConsumption {
   return {
     rewrittenNodes: new Set(),
-    helperInserted: false,
   };
 }
 
@@ -53,6 +37,7 @@ export function rewriteCanonicalPointerKeyMapNode(
   original: Node,
   updated: Node,
   rewrite: CanonicalPointerKeyMapRewrite,
+  runtimeAlias: GeneratedBindingName,
   finalNodes: FinalNodeLookup,
   consumed: CanonicalPointerKeyMapConsumption,
 ): Node | undefined {
@@ -64,14 +49,15 @@ export function rewriteCanonicalPointerKeyMapNode(
   consumed.rewrittenNodes.add(original);
   switch (rewrite.kind) {
     case "constructor":
-      return rewriteConstructor(factory, updated, rewrite.plan);
+      return rewriteConstructor(factory, updated, rewrite.plan, runtimeAlias);
     case "storage-construction":
-      return rewriteStorageConstruction(factory, updated, rewrite.plan);
+      return rewriteStorageConstruction(factory, updated, runtimeAlias);
     case "storage-alias-type":
       return rewriteStorageAliasType(
         factory,
         original,
         rewrite.plan,
+        runtimeAlias,
         finalNodes,
       );
     case "remove-hash-method":
@@ -86,59 +72,6 @@ export function rewriteCanonicalPointerKeyMapNode(
         finalNodes,
       );
   }
-}
-
-export function insertCanonicalPointerKeyMapStorage(
-  factory: NodeFactory,
-  sourceFile: SourceFile,
-  plans: readonly CanonicalPointerKeyMapPlan[],
-  consumed: CanonicalPointerKeyMapConsumption,
-): SourceFile {
-  if (plans.length === 0) {
-    return sourceFile;
-  }
-  if (consumed.helperInserted) {
-    throw new PointerLoweringError(
-      "canonical pointer-key map storage was inserted twice",
-    );
-  }
-  const helperNames = new Set(plans.map((plan) => plan.helperName.text));
-  if (helperNames.size !== 1) {
-    throw new PointerLoweringError(
-      "canonical pointer-key maps in one file disagree on storage identity",
-    );
-  }
-  const helperName = plans[0]?.helperName;
-  if (helperName === undefined) {
-    throw new PointerLoweringError(
-      "canonical pointer-key map storage has no collision-safe name",
-    );
-  }
-  const statements = [...(sourceFile.Statements?.Nodes ?? [])];
-  let insertionIndex = 0;
-  for (let index = 0; index < statements.length; index += 1) {
-    if (IsImportDeclaration(statements[index])) {
-      insertionIndex = index + 1;
-    }
-  }
-  statements.splice(
-    insertionIndex,
-    0,
-    canonicalPointerMapStorageClass(factory, helperName),
-  );
-  const result = AsSourceFile(NodeFactory_UpdateSourceFile(
-    factory,
-    sourceFile,
-    NodeFactory_NewNodeList(factory, statements),
-    sourceFile.EndOfFileToken,
-  ));
-  if (result === undefined) {
-    throw new PointerLoweringError(
-      "canonical pointer-key map storage insertion lost its source file",
-    );
-  }
-  consumed.helperInserted = true;
-  return result;
 }
 
 export function assertCanonicalPointerKeyMapConsumption(
@@ -166,17 +99,13 @@ export function assertCanonicalPointerKeyMapConsumption(
       `canonical pointer-key map consumed ${consumed.rewrittenNodes.size} nodes, expected ${expected.size}`,
     );
   }
-  if (consumed.helperInserted !== (plans.length !== 0)) {
-    throw new PointerLoweringError(
-      "canonical pointer-key map storage insertion was not consumed exactly once",
-    );
-  }
 }
 
 function rewriteConstructor(
   factory: NodeFactory,
   updated: Node,
   plan: CanonicalPointerKeyMapPlan,
+  runtimeAlias: GeneratedBindingName,
 ): Node {
   const constructor = AsConstructorDeclaration(updated);
   const parameters = [...(constructor?.Parameters?.Nodes ?? [])];
@@ -204,7 +133,7 @@ function rewriteConstructor(
       parsedStorage.QuestionToken,
       canonicalPointerMapStorageType(
         factory,
-        plan.helperName,
+        runtimeAlias,
         shape.keyType,
         shape.valueType,
         shape.undefinedType,
@@ -231,26 +160,17 @@ function rewriteConstructor(
 function rewriteStorageConstruction(
   factory: NodeFactory,
   updated: Node,
-  plan: CanonicalPointerKeyMapPlan,
+  runtimeAlias: GeneratedBindingName,
 ): Node {
-  const construction = AsNewExpression(updated);
-  const arguments_ = construction?.TypeArguments?.Nodes ?? [];
-  const bucketType = arguments_[1];
-  const entryTypes = bucketEntryTypes(bucketType);
-  if (
-    construction === undefined ||
-    arguments_.length !== 2 ||
-    bucketType === undefined ||
-    entryTypes === undefined ||
-    (construction.Arguments?.Nodes.length ?? 0) !== 0
-  ) {
+  const entryTypes = constructedEntry(updated);
+  if (entryTypes === undefined) {
     throw new PointerLoweringError(
       "canonical pointer-key map construction lost its exact bucket shape",
     );
   }
   return canonicalPointerMapStorageConstruction(
     factory,
-    plan.helperName,
+    runtimeAlias,
     entryTypes.keyType,
     entryTypes.valueType,
   );
@@ -260,9 +180,10 @@ function rewriteStorageAliasType(
   factory: NodeFactory,
   original: Node,
   plan: CanonicalPointerKeyMapPlan,
+  runtimeAlias: GeneratedBindingName,
   finalNodes: FinalNodeLookup,
 ): Node {
-  const undefinedType = storageUndefinedType(original);
+  const undefinedType = storageShape(original)?.undefinedType;
   if (undefinedType === undefined) {
     throw new PointerLoweringError(
       "canonical pointer-key map alias lost its storage type",
@@ -270,7 +191,7 @@ function rewriteStorageAliasType(
   }
   return canonicalPointerMapStorageType(
     factory,
-    plan.helperName,
+    runtimeAlias,
     requiredFinalNode(
       finalNodes,
       plan.keyTypeNode,
@@ -289,17 +210,6 @@ function rewriteStorageAliasType(
   );
 }
 
-function storageUndefinedType(type: Node | undefined): Node | undefined {
-  const union = AsUnionTypeNode(type);
-  const members = union?.Types?.Nodes ?? [];
-  if (members.length !== 2) {
-    return undefined;
-  }
-  return members.find((member) =>
-    member?.Kind === KindUndefinedKeyword
-  );
-}
-
 function sourceParameterIndex(plan: CanonicalPointerKeyMapPlan): number {
   const constructor = AsConstructorDeclaration(plan.constructorDeclaration);
   const index = constructor?.Parameters?.Nodes.indexOf(plan.storageParameter) ?? -1;
@@ -309,44 +219,6 @@ function sourceParameterIndex(plan: CanonicalPointerKeyMapPlan): number {
     );
   }
   return index;
-}
-
-function storageShape(type: Node | undefined): StorageShape | undefined {
-  const union = AsUnionTypeNode(type);
-  const members = union?.Types?.Nodes ?? [];
-  if (members.length !== 2) {
-    return undefined;
-  }
-  const undefinedMember = members.find((member) =>
-    member?.Kind === KindUndefinedKeyword
-  );
-  const storageMember = members.find((member) => member !== undefinedMember);
-  const reference = AsTypeReferenceNode(storageMember);
-  const arguments_ = reference?.TypeArguments?.Nodes ?? [];
-  const bucketType = arguments_[1];
-  const entryTypes = bucketEntryTypes(bucketType);
-  return undefinedMember !== undefined &&
-      storageMember !== undefined &&
-      reference !== undefined &&
-      arguments_.length === 2 &&
-      entryTypes !== undefined
-    ? {
-        keyType: entryTypes.keyType,
-        valueType: entryTypes.valueType,
-        undefinedType: undefinedMember,
-      }
-    : undefined;
-}
-
-function bucketEntryTypes(
-  bucketType: Node | undefined,
-): { readonly keyType: Node; readonly valueType: Node } | undefined {
-  const array = AsArrayTypeNode(bucketType);
-  const tuple = AsTupleTypeNode(array?.ElementType);
-  const elements = tuple?.Elements?.Nodes ?? [];
-  return elements.length === 2 && elements[0] !== undefined && elements[1] !== undefined
-    ? { keyType: elements[0], valueType: elements[1] }
-    : undefined;
 }
 
 function requiredFinalNode(

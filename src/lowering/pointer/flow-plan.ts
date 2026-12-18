@@ -236,7 +236,6 @@ export function createClosedPointerFlowPlan(
   const pointerKeyMaps = planCanonicalPointerKeyMaps(
     source,
     census.facts,
-    generatedNames,
     (node) => node === undefined
       ? "location"
       : representations.get(node) ?? "location",

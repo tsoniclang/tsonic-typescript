@@ -12,7 +12,14 @@ export interface StableField {
   readonly addresses: number;
 }
 
+export interface StableStaticCalls {
+  readonly document: string;
+  readonly owner: string;
+  readonly calls: number;
+}
+
 export interface TypeScriptOptimizationProfileInput {
+  readonly stableStaticCalls?: readonly StableStaticCalls[];
   readonly stableFields?: readonly StableField[];
   readonly pointerFlows: TypeScriptPointerFlowProfile;
   readonly scalarProjections: TypeScriptScalarProjectionProfile;
@@ -22,6 +29,7 @@ export interface TypeScriptOptimizationProfileInput {
 export interface TypeScriptOptimizationProfile
   extends TypeScriptOptimizationProfileInput {
   readonly stableFields: readonly StableField[];
+  readonly stableStaticCalls: readonly StableStaticCalls[];
   readonly identity: string;
 }
 
@@ -47,15 +55,20 @@ export function createTypeScriptOptimizationProfile(
     "preserve",
   );
   const stableFields = sealStableFields(input.stableFields ?? []);
+  const stableStaticCalls = sealStaticCalls(input.stableStaticCalls ?? []);
+  if (stableStaticCalls.length > 0 && input.representationProjections !== "closed-direct") {
+    throw new Error("Stable static calls require closed-direct representation planning");
+  }
   if (stableFields.length > 0 && input.pointerFlows !== "closed-direct") {
     throw new Error("Stable fields require closed-direct pointer planning");
   }
   const identity = [
-    "typescript-optimization-v6",
+    "typescript-optimization-v8",
     `pointer=${input.pointerFlows}`,
     `scalar=${input.scalarProjections}`,
     `representations=${input.representationProjections}`,
     `stable=${JSON.stringify(stableFields)}`,
+    `static=${JSON.stringify(stableStaticCalls)}`,
   ].join("/");
   const cached = profileCache.get(identity);
   if (cached !== undefined) {
@@ -64,6 +77,7 @@ export function createTypeScriptOptimizationProfile(
   const profile = Object.freeze({
     identity,
     stableFields,
+    stableStaticCalls,
     pointerFlows: input.pointerFlows,
     scalarProjections: input.scalarProjections,
     representationProjections: input.representationProjections,
@@ -87,6 +101,19 @@ function sealStableFields(fields: readonly StableField[]): readonly StableField[
     if (previous >= key) throw new Error("Stable fields must be unique and canonically ordered");
     previous = key;
     return Object.freeze({ document, owner, field, addressDocument, addresses });
+  }));
+}
+
+function sealStaticCalls(rows: readonly StableStaticCalls[]): readonly StableStaticCalls[] {
+  let previous = "";
+  return Object.freeze(rows.map(({ document, owner, calls }) => {
+    if (!document || !owner || !Number.isSafeInteger(calls) || calls <= 0) {
+      throw new Error("Stable static calls require qualified owners and positive call counts");
+    }
+    const key = JSON.stringify([document, owner]);
+    if (previous >= key) throw new Error("Stable static calls must be unique and canonically ordered");
+    previous = key;
+    return Object.freeze({ document, owner, calls });
   }));
 }
 
