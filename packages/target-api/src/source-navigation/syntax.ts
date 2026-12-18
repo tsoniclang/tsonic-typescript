@@ -26,20 +26,6 @@ export function symbolAtReferenceNode(
     : checker.getSymbolAtLocation(reference);
 }
 
-export function resolvedSymbolAtReferenceNode(
-  ast: AstReader,
-  checker: TypeCheckerQueries,
-  node: Node,
-): Symbol | undefined {
-  const reference = referenceQueryNode(ast, node);
-  const selected = reference !== undefined && ast.is.IsPropertyAccessExpression(reference)
-    ? ast.name(reference)
-    : reference;
-  return selected === undefined
-    ? undefined
-    : checker.getResolvedSymbol(selected);
-}
-
 export function aliasedSymbol(
   ast: AstReader,
   checker: TypeCheckerQueries,

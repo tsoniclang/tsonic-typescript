@@ -14,8 +14,6 @@ import {
   aliasedSymbol,
   primaryDeclaration,
   referenceQueryNode,
-  resolvedSymbolAtReferenceNode,
-  symbolAtReferenceNode,
 } from "./syntax.js";
 
 type ImportedDeclarationSelection =
@@ -84,63 +82,36 @@ function selectSourceDeclarationReferenceForNode(
       isProjectDeclaration,
     );
   }
-  const directSymbol = symbolAtReferenceNode(ast, checker, queryNode);
-  const resolvedSymbol = resolvedSymbolAtReferenceNode(ast, checker, queryNode);
   const parent = ast.parent(queryNode);
-  const orderedSymbols = parent !== undefined &&
-      ast.is.IsShorthandPropertyAssignment(parent)
-    ? [resolvedSymbol, directSymbol]
-    : [directSymbol, resolvedSymbol];
-  for (const selected of orderedSymbols) {
-    if (selected === undefined) {
-      continue;
-    }
-    const cached = referencesBySelectedSymbol.get(selected);
-    if (cached !== undefined) {
-      return cached;
-    }
-    if (unresolvedImportedSymbols.has(selected)) {
-      continue;
-    }
-    const importedSelection = importedDeclarationReference(
-      ast,
-      checker,
-      selected,
-      isProjectDeclaration,
-      exportsByModule,
-      reserveModuleExports,
-    );
-    if (importedSelection.kind === "resolved") {
-      referencesBySelectedSymbol.set(selected, importedSelection.reference);
-      return importedSelection.reference;
-    }
-    if (importedSelection.kind === "unresolved") {
-      unresolvedImportedSymbols.add(selected);
-      continue;
-    }
-    const alias = aliasedSymbol(ast, checker, selected);
-    const aliasReference = declarationReferenceForSymbol(
-      ast,
-      checker,
-      alias,
-      isProjectDeclaration,
-    );
-    if (aliasReference !== undefined) {
-      referencesBySelectedSymbol.set(selected, aliasReference);
-      return aliasReference;
-    }
-    const directReference = declarationReferenceForSymbol(
-      ast,
-      checker,
-      selected,
-      isProjectDeclaration,
-    );
-    if (directReference !== undefined) {
-      referencesBySelectedSymbol.set(selected, directReference);
-      return directReference;
-    }
+  const selected = ast.is.IsShorthandPropertyAssignment(parent) && ast.name(parent) === queryNode
+    ? checker.getResolvedStorageInfo(queryNode)?.symbol
+    : checker.getSymbolAtLocation(queryNode);
+  if (!selected || unresolvedImportedSymbols.has(selected)) return undefined;
+  const cached = referencesBySelectedSymbol.get(selected);
+  if (cached) return cached;
+
+  const imported = importedDeclarationReference(
+    ast,
+    checker,
+    selected,
+    isProjectDeclaration,
+    exportsByModule,
+    reserveModuleExports,
+  );
+  if (imported.kind === "unresolved") {
+    unresolvedImportedSymbols.add(selected);
+    return undefined;
   }
-  return undefined;
+  const reference = imported.kind === "resolved"
+    ? imported.reference
+    : declarationReferenceForSymbol(
+        ast,
+        checker,
+        aliasedSymbol(ast, checker, selected) ?? selected,
+        isProjectDeclaration,
+      );
+  if (reference) referencesBySelectedSymbol.set(selected, reference);
+  return reference;
 }
 
 function importedDeclarationReference(
