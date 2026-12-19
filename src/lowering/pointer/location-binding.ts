@@ -1,15 +1,13 @@
-import type { Node } from "@tsonic/tsts";
-import { NewIdentifier } from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { Node, TargetFactory } from "@tsoniclang/tsts";
 
 import { PointerLoweringError } from "./diagnostic.js";
 import type { LocationBinding } from "./plan.js";
 
 export function locationBindingExpression(
-  factory: NodeFactory,
+  factory: TargetFactory,
   binding: LocationBinding,
 ): Node {
-  const expression = NewIdentifier(factory, binding.locationName.text);
+  const expression = factory.createIdentifier(binding.locationName.text);
   if (expression === undefined) {
     throw new PointerLoweringError(
       `${binding.kind} location reference was not created`,

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pointerOperationFactKey } from "@tsonic/tsts";
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
+import { KindIdentifier, pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import { KindIdentifier } from "@tsonic/tsts/target-ast";
 
 import { createTargetProgramIndex } from "../program-index.js";
 import { createProgramGeneratedNames } from "../generated-names.js";
@@ -80,8 +79,8 @@ export const result = loadPointer(pointer);
     component.blockers.includes("pointer-rebinding")
   ), false);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("preserves one mutable cell across exact pointer rebinding", () => {
@@ -97,7 +96,7 @@ export const result = loadPointer(pointer);
   const plan = createClosedPointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   for (const marker of ["allocatePointer", "loadPointer", "storePointer"]) {
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, marker), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, marker), 0);
   }
 });
 

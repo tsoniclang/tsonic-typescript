@@ -1,9 +1,8 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Kind, Node, SourceFile } from "@tsoniclang/tsts";
 import type {
   SourceBindingWrite,
   SourceReferenceIndexStatistics,
 } from "@tsonic/target-api/source";
-import type { Kind } from "@tsonic/tsts/target-ast";
 
 export interface TargetProgramIndexSelection {
   readonly bindingWrites: boolean;

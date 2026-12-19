@@ -1,25 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  pointerFactKey,
-  pointerOperationFactKey,
-  sourceMarkerFactKey,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  PointerOperationFact,
-  SourceFile,
-  Type,
-} from "@tsonic/tsts";
-import {
-  AsQualifiedName,
-  AsTypeReferenceNode,
-  IsCallExpression,
-  IsQualifiedName,
-  IsTypeLiteralNode,
-  IsTypeReferenceNode,
-} from "@tsonic/tsts/target-ast";
+import type { Node, PointerOperationFact, SourceFile, Type } from "@tsoniclang/tsts";
+import { pointerFactKey, pointerOperationFactKey, sourceMarkerFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -220,11 +203,11 @@ export class GenericKernel {
     assert.equal(lowered.pointerTypeCount, pointers.length);
     const representations = countRepresentations(plan, pointers);
     assert.equal(
-      countTypeLiterals(source, lowered.sourceFile),
+      countTypeLiterals(lowered.syntax, lowered.sourceFile),
       representations.get("mutable-cell") ?? 0,
     );
     assert.equal(
-      countQualifiedLocationTypes(source, lowered.sourceFile),
+      countQualifiedLocationTypes(lowered.syntax, lowered.sourceFile),
       representations.get("location") ?? 0,
     );
   }
@@ -233,8 +216,8 @@ export class GenericKernel {
   assert.ok(kernelSourceFile !== undefined);
   const loweredKernel = lowerPointers(source, kernelSourceFile, plan);
   assert.equal(loweredKernel.pointerTypeCount, 5);
-  assert.equal(countTypeLiterals(source, loweredKernel.sourceFile), 0);
-  assert.equal(countQualifiedLocationTypes(source, loweredKernel.sourceFile), 5);
+  assert.equal(countTypeLiterals(loweredKernel.syntax, loweredKernel.sourceFile), 0);
+  assert.equal(countQualifiedLocationTypes(loweredKernel.syntax, loweredKernel.sourceFile), 5);
 });
 
 test("isolates selected generic contracts from disjoint direct operations", () => {
@@ -357,7 +340,7 @@ function uniqueExplicitGenericCall(source: TargetSourceProgram): Node {
   for (const sourceFile of source.navigation.sourceFiles) {
     visit(source, sourceFile, (node) => {
       if (
-        !IsCallExpression(node) ||
+        !source.ast.is.IsCallExpression(node) ||
         source.sourceFacts.getFact(node, pointerOperationFactKey) !== undefined
       ) {
         return;
@@ -451,7 +434,7 @@ function collectConcretePointerTypes(
   const pointers: Node[] = [];
   for (const sourceFile of source.navigation.sourceFiles) {
     visit(source, sourceFile, (node) => {
-      if (!IsTypeReferenceNode(node)) {
+      if (!source.ast.is.IsTypeReferenceNode(node)) {
         return;
       }
       const pointer = source.sourceFacts.getFact(node, pointerFactKey);
@@ -517,7 +500,7 @@ function collectOperationsForDeclaration(
 }
 
 function groupPointersBySourceFile(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   pointers: readonly Node[],
 ): ReadonlyMap<SourceFile, readonly Node[]> {
   const grouped = new Map<SourceFile, Node[]>();
@@ -532,12 +515,12 @@ function groupPointersBySourceFile(
 }
 
 function countTypeLiterals(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
-    if (IsTypeLiteralNode(node)) {
+    if (source.ast.is.IsTypeLiteralNode(node)) {
       count += 1;
     }
   });
@@ -545,17 +528,17 @@ function countTypeLiterals(
 }
 
 function countQualifiedLocationTypes(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
-    if (!IsTypeReferenceNode(node)) {
+    if (!source.ast.is.IsTypeReferenceNode(node)) {
       return;
     }
-    const typeName = AsTypeReferenceNode(node)?.TypeName;
-    const qualified = typeName !== undefined && IsQualifiedName(typeName)
-      ? AsQualifiedName(typeName)
+    const typeName = source.ast.as.AsTypeReferenceNode(node)?.TypeName;
+    const qualified = typeName !== undefined && source.ast.is.IsQualifiedName(typeName)
+      ? source.ast.as.AsQualifiedName(typeName)
       : undefined;
     if (
       qualified?.Right !== undefined &&

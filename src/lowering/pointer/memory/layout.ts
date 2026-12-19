@@ -1,5 +1,5 @@
-import { sourcePrimitiveFactKey } from "@tsonic/tsts";
-import type { SourcePrimitiveFact } from "@tsonic/tsts";
+import type { SourcePrimitiveFact } from "@tsoniclang/tsts";
+import { sourcePrimitiveFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import type { TsonicMemoryLayoutFact } from "@tsonic/source-core/facts";
 import { PointerLoweringError } from "../diagnostic.js";

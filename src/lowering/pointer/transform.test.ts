@@ -1,33 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type {
-  Node,
-  SourceFile,
-} from "@tsonic/tsts";
-import {
-  AsBinaryExpression,
-  AsCallExpression,
-  AsExpressionStatement,
-  AsImportClause,
-  AsImportDeclaration,
-  AsPropertyAccessExpression,
-  AsQualifiedName,
-  AsParameterDeclaration,
-  AsTypeReferenceNode,
-  encodeTargetSourceFileForPrinting,
-  IsArrowFunction,
-  IsBinaryExpression,
-  IsCallExpression,
-  IsExpressionStatement,
-  IsFunctionDeclaration,
-  IsImportClause,
-  IsImportDeclaration,
-  IsPropertyAccessExpression,
-  IsQualifiedName,
-  IsStringLiteral,
-  IsTypeReferenceNode,
-  KindTypeKeyword,
-} from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { KindTypeKeyword } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -58,13 +32,13 @@ console.log(loadPointer(pointer));
   assert.equal(result.pointerTypeCount, 1);
   assert.equal(result.locationBindingCount, 0);
   assert.equal(result.runtimeAlias, "tsonicTypeScriptRuntime");
-  assert.deepEqual(importModules(fixture.source, result.sourceFile), [
+  assert.deepEqual(importModules(result.syntax, result.sourceFile), [
     "@tsonic/typescript-runtime",
   ]);
-  assert.equal(countTypeReferencesNamed(fixture.source, result.sourceFile, "Location"), 1);
-  assert.equal(countPropertyAccessesNamed(fixture.source, result.sourceFile, "value"), 4);
-  assert.equal(countBinaryAssignments(fixture.source, result.sourceFile), 4);
-  assert.ok(encodeTargetSourceFileForPrinting(result.sourceFile).byteLength > 0);
+  assert.equal(countTypeReferencesNamed(result.syntax, result.sourceFile, "Location"), 1);
+  assert.equal(countPropertyAccessesNamed(result.syntax, result.sourceFile, "value"), 4);
+  assert.equal(countBinaryAssignments(result.syntax, result.sourceFile), 4);
+  assert.ok(result.syntax.encode(result.sourceFile).byteLength > 0);
 });
 
 test("preserves an addressed local value and binds one live location companion", () => {
@@ -87,26 +61,26 @@ export function run(): [number, number, { value: number }] {
 
   assert.equal(result.locationBindingCount, 1);
   const valueDeclaration = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "value",
   );
   assert.equal(
-    fixture.source.ast.kindName(valueDeclaration.Type),
+    result.syntax.ast.kindName(valueDeclaration.Type),
     "KindNumberKeyword",
   );
-  assert.equal(fixture.source.ast.text(valueDeclaration.Initializer), "10");
+  assert.equal(result.syntax.ast.text(valueDeclaration.Initializer), "10");
   const locationDeclaration = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "value$location",
   );
   assert.equal(
-    callName(fixture.source, locationDeclaration.Initializer),
+    callName(result.syntax, locationDeclaration.Initializer),
     "tsonicTypeScriptRuntime.boundLocation",
   );
   assert.equal(
-    countPropertyAccessesNamed(fixture.source, result.sourceFile, "value"),
+    countPropertyAccessesNamed(result.syntax, result.sourceFile, "value"),
     3,
   );
 });
@@ -130,20 +104,20 @@ export function update(
 
   assert.equal(result.locationBindingCount, 1);
   const location = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "value$location2",
   );
   assert.equal(
-    callName(fixture.source, location.Initializer),
+    callName(result.syntax, location.Initializer),
     "tsonicTypeScriptRuntime.boundLocation",
   );
   assert.equal(
-    countPropertyAccessesNamed(fixture.source, result.sourceFile, "value"),
+    countPropertyAccessesNamed(result.syntax, result.sourceFile, "value"),
     3,
   );
   assert.equal(
-    countParametersNamed(fixture.source, result.sourceFile, "value$next2"),
+    countParametersNamed(result.syntax, result.sourceFile, "value$next2"),
     1,
   );
 });
@@ -159,15 +133,15 @@ export function read(value: number, before = value): [number, number] {
 `);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
   const declaration = functionDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "read",
   );
-  const defaultValue = AsParameterDeclaration(
-    fixture.source.ast.parameters(declaration)[1],
+  const defaultValue = result.syntax.ast.as.AsParameterDeclaration(
+    result.syntax.ast.parameters(declaration)[1],
   )?.Initializer;
   assert.ok(defaultValue !== undefined);
-  assert.equal(fixture.source.ast.text(defaultValue), "value");
+  assert.equal(result.syntax.ast.text(defaultValue), "value");
 });
 
 test("inserts parameter locations after directive prologues", () => {
@@ -181,29 +155,29 @@ export function read(value: number): number {
 `);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
   const declaration = functionDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "read",
   );
-  const body = fixture.source.ast.body(declaration);
+  const body = result.syntax.ast.body(declaration);
   assert.ok(body !== undefined);
-  const statements = fixture.source.ast.statements(body);
+  const statements = result.syntax.ast.statements(body);
   const first = statements[0];
-  assert.ok(first !== undefined && IsExpressionStatement(first));
-  const directive = AsExpressionStatement(first)?.Expression;
-  assert.ok(directive !== undefined && IsStringLiteral(directive));
-  assert.equal(fixture.source.ast.text(directive), "use strict");
+  assert.ok(first !== undefined && result.syntax.ast.is.IsExpressionStatement(first));
+  const directive = result.syntax.ast.as.AsExpressionStatement(first)?.Expression;
+  assert.ok(directive !== undefined && result.syntax.ast.is.IsStringLiteral(directive));
+  assert.equal(result.syntax.ast.text(directive), "use strict");
   const location = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "value$location",
   );
   assert.equal(
-    callName(fixture.source, location.Initializer),
+    callName(result.syntax, location.Initializer),
     "tsonicTypeScriptRuntime.boundLocation",
   );
   assert.ok(statements[1] !== undefined);
-  assert.ok(containsNode(fixture.source, statements[1], location));
+  assert.ok(containsNode(result.syntax, statements[1], location.node));
 });
 
 test("binds addressed parameters in expression-bodied arrows", () => {
@@ -214,14 +188,14 @@ export const update = (value: number, before = value): [number, number] =>
 `);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
   const declaration = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "update",
   );
   assert.ok(declaration.Initializer !== undefined);
-  assert.ok(IsArrowFunction(declaration.Initializer));
-  const body = fixture.source.ast.body(declaration.Initializer);
-  assert.ok(body !== undefined && fixture.source.ast.is.IsBlock(body));
+  assert.ok(result.syntax.ast.is.IsArrowFunction(declaration.Initializer));
+  const body = result.syntax.ast.body(declaration.Initializer);
+  assert.ok(body !== undefined && result.syntax.ast.is.IsBlock(body));
   assert.equal(result.locationBindingCount, 1);
 });
 
@@ -237,11 +211,11 @@ storePointer(field, loadPointer(element));
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(
-    countCallsNamed(fixture.source, result.sourceFile, "propertyLocation"),
+    countCallsNamed(result.syntax, result.sourceFile, "propertyLocation"),
     2,
   );
   assert.equal(
-    countCallsNamed(fixture.source, result.sourceFile, "nestedPropertyLocation"),
+    countCallsNamed(result.syntax, result.sourceFile, "nestedPropertyLocation"),
     0,
   );
 });
@@ -256,7 +230,7 @@ export const result = loadPointer(10);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.operationCount, 1);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "loadPointer"), 1);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "loadPointer"), 1);
 });
 
 test("retains a selected namespace import when ordinary members still use it", () => {
@@ -269,11 +243,11 @@ export const value = markers.loadPointer(pointer);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.operationCount, 2);
-  assert.deepEqual(importModules(fixture.source, result.sourceFile), [
+  assert.deepEqual(importModules(result.syntax, result.sourceFile), [
     "./markers.js",
   ]);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "allocatePointer"), 0);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "loadPointer"), 0);
 });
 
 test("removes only selected marker specifiers from a mixed named import", () => {
@@ -285,10 +259,10 @@ export const value = ordinary;
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.deepEqual(
-    namedImportBindings(fixture.source, result.sourceFile, "./markers.js"),
+    namedImportBindings(result.syntax, result.sourceFile, "./markers.js"),
     ["ordinary"],
   );
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "allocatePointer"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "allocatePointer"), 0);
 });
 
 test("selects a collision-free runtime namespace", () => {
@@ -316,7 +290,7 @@ export type NumberPointer = Pointer<number>;
   assert.equal(result.operationCount, 0);
   assert.equal(result.pointerTypeCount, 1);
   assert.equal(
-    runtimeImportPhase(fixture.source, result.sourceFile),
+    runtimeImportPhase(result.syntax, result.sourceFile),
     KindTypeKeyword,
   );
 });
@@ -334,19 +308,19 @@ export const sourceBinding = tsonicTypeScriptRuntime;
   assert.equal(result.pointerTypeCount, 1);
   assert.equal(result.runtimeAlias, "tsonicTypeScriptRuntime2");
   assert.equal(
-    runtimeImportPhase(fixture.source, result.sourceFile),
+    runtimeImportPhase(result.syntax, result.sourceFile),
     KindTypeKeyword,
   );
 });
 
 function functionDeclarationNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ) {
   let found: Node | undefined;
   visit(source, sourceFile, (node) => {
-    if (!IsFunctionDeclaration(node)) {
+    if (!source.ast.is.IsFunctionDeclaration(node)) {
       return;
     }
     if (source.ast.text(source.ast.name(node)) === name) {
@@ -358,40 +332,40 @@ function functionDeclarationNamed(
 }
 
 function runtimeImportPhase(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
 ): number | undefined {
-  for (const statement of sourceFile.Statements?.Nodes ?? []) {
-    if (!IsImportDeclaration(statement)) {
+  for (const statement of source.ast.statements(sourceFile)) {
+    if (!source.ast.is.IsImportDeclaration(statement)) {
       continue;
     }
-    const declaration = AsImportDeclaration(statement);
+    const declaration = source.ast.as.AsImportDeclaration(statement);
     if (
       declaration?.ModuleSpecifier === undefined ||
       source.ast.text(declaration.ModuleSpecifier) !==
         "@tsonic/typescript-runtime" ||
       declaration.ImportClause === undefined ||
-      !IsImportClause(declaration.ImportClause)
+      !source.ast.is.IsImportClause(declaration.ImportClause)
     ) {
       continue;
     }
-    const clause = AsImportClause(declaration.ImportClause);
+    const clause = source.ast.as.AsImportClause(declaration.ImportClause);
     return clause?.PhaseModifier;
   }
   return undefined;
 }
 
 function countTypeReferencesNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
-    if (!IsTypeReferenceNode(node)) {
+    if (!source.ast.is.IsTypeReferenceNode(node)) {
       return;
     }
-    const reference = AsTypeReferenceNode(node);
+    const reference = source.ast.as.AsTypeReferenceNode(node);
     if (
       reference?.TypeName !== undefined &&
       entityName(source, reference.TypeName).endsWith(name)
@@ -403,16 +377,16 @@ function countTypeReferencesNamed(
 }
 
 function countPropertyAccessesNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
-    if (!IsPropertyAccessExpression(node)) {
+    if (!source.ast.is.IsPropertyAccessExpression(node)) {
       return;
     }
-    const access = AsPropertyAccessExpression(node);
+    const access = source.ast.as.AsPropertyAccessExpression(node);
     if (access !== undefined && source.ast.text(access.name) === name) {
       count += 1;
     }
@@ -421,7 +395,7 @@ function countPropertyAccessesNamed(
 }
 
 function countParametersNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
@@ -438,14 +412,14 @@ function countParametersNamed(
 }
 
 function countBinaryAssignments(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
     if (
-      IsBinaryExpression(node) &&
-      AsBinaryExpression(node) !== undefined &&
+      source.ast.is.IsBinaryExpression(node) &&
+      source.ast.as.AsBinaryExpression(node) !== undefined &&
       source.ast.operatorKindName(node) === "KindEqualsToken"
     ) {
       count += 1;
@@ -455,16 +429,16 @@ function countBinaryAssignments(
 }
 
 function countCallsNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
-    if (!IsCallExpression(node)) {
+    if (!source.ast.is.IsCallExpression(node)) {
       return;
     }
-    const call = AsCallExpression(node);
+    const call = source.ast.as.AsCallExpression(node);
     if (call !== undefined && callName(source, node).endsWith(name)) {
       count += 1;
     }
@@ -473,32 +447,32 @@ function countCallsNamed(
 }
 
 function qualifiedTypeName(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   node: Node | undefined,
 ): string {
-  assert.ok(node !== undefined && IsTypeReferenceNode(node));
-  const reference = AsTypeReferenceNode(node);
+  assert.ok(node !== undefined && source.ast.is.IsTypeReferenceNode(node));
+  const reference = source.ast.as.AsTypeReferenceNode(node);
   assert.ok(reference?.TypeName !== undefined);
   return entityName(source, reference.TypeName);
 }
 
-function callName(source: TargetSourceProgram, node: Node | undefined): string {
-  assert.ok(node !== undefined && IsCallExpression(node));
-  const call = AsCallExpression(node);
+function callName(source: Pick<TargetSourceProgram, "ast">, node: Node | undefined): string {
+  assert.ok(node !== undefined && source.ast.is.IsCallExpression(node));
+  const call = source.ast.as.AsCallExpression(node);
   assert.ok(call?.Expression !== undefined);
-  if (!IsPropertyAccessExpression(call.Expression)) {
+  if (!source.ast.is.IsPropertyAccessExpression(call.Expression)) {
     return source.ast.text(call.Expression);
   }
-  const property = AsPropertyAccessExpression(call.Expression);
+  const property = source.ast.as.AsPropertyAccessExpression(call.Expression);
   assert.ok(property?.Expression !== undefined && property.name !== undefined);
   return `${source.ast.text(property.Expression)}.${source.ast.text(property.name)}`;
 }
 
-function entityName(source: TargetSourceProgram, node: Node): string {
-  if (!IsQualifiedName(node)) {
+function entityName(source: Pick<TargetSourceProgram, "ast">, node: Node): string {
+  if (!source.ast.is.IsQualifiedName(node)) {
     return source.ast.text(node);
   }
-  const qualified = AsQualifiedName(node);
+  const qualified = source.ast.as.AsQualifiedName(node);
   assert.ok(qualified?.Left !== undefined && qualified.Right !== undefined);
   return `${entityName(source, qualified.Left)}.${entityName(source, qualified.Right)}`;
 }

@@ -1,4 +1,4 @@
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {

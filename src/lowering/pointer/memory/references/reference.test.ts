@@ -14,8 +14,8 @@ test("repeated pointer layouts select one typed codec owner", () => {
     export const same = equalPointer(loadPointer(view), pointer);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "referenceLayout"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "memoryLayout"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "referenceLayout"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "memoryLayout"), 0);
 });
 
 test("different pointer domains cannot share a typed codec", () => {
@@ -29,7 +29,7 @@ test("different pointer domains cannot share a typed codec", () => {
     export const thirdView = reinterpretRawPointer(raw, third);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "referenceLayout"), 3);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "referenceLayout"), 3);
 });
 
 test("imported independent layouts consume the shared memory identity", () => {
@@ -45,8 +45,8 @@ test("imported independent layouts consume the shared memory identity", () => {
     `,
   });
   const lowered = lowerMemoryFixture(fixture);
-  assert.ok(importModules(fixture.source, lowered.sourceFile).includes("./other.js"));
-  assert.ok(!importModules(fixture.source, lowered.sourceFile).includes("@tsonic/core/lang.js"));
+  assert.ok(importModules(lowered.syntax, lowered.sourceFile).includes("./other.js"));
+  assert.ok(!importModules(lowered.syntax, lowered.sourceFile).includes("@tsonic/core/lang.js"));
 });
 
 test("closed generic and nested pointer domains retain their shared distinctions", () => {
@@ -63,7 +63,7 @@ test("closed generic and nested pointer domains retain their shared distinctions
     export const nestedView = reinterpretRawPointer(raw, nested);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "referenceLayout"), 3);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "referenceLayout"), 3);
 });
 
 test("open reference domains fail at shared source selection", () => {

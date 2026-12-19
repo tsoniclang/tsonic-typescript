@@ -1,9 +1,6 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { KindFunctionDeclaration, KindMethodDeclaration } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  KindFunctionDeclaration,
-  KindMethodDeclaration,
-} from "@tsonic/tsts/target-ast";
 
 import type { TargetProgramIndex } from "../program-index.js";
 import type { SourceIdentityResolver } from "../occurrence.js";

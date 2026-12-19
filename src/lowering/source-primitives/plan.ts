@@ -1,22 +1,6 @@
-import {
-  canonicalIdentityFactKey,
-  sourcePrimitiveFactKey,
-} from "@tsonic/tsts";
-import type {
-  ExtensionCanonicalIdentity,
-  Node,
-  SourceFile,
-  SourcePrimitiveFact,
-} from "@tsonic/tsts";
+import type { ExtensionCanonicalIdentity, Node, SourceFile, SourcePrimitiveFact } from "@tsoniclang/tsts";
+import { canonicalIdentityFactKey, sourcePrimitiveFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  AsTypeReferenceNode,
-  IsExportSpecifier,
-  IsImportSpecifier,
-  IsNamespaceImport,
-  IsQualifiedName,
-  IsTypeReferenceNode,
-} from "@tsonic/tsts/target-ast";
 
 import type { TargetProgramIndex } from "../program-index.js";
 
@@ -53,7 +37,7 @@ export function createSourcePrimitiveLoweringPlan(
       continue;
     }
     factNodes.push(node);
-    if (IsTypeReferenceNode(node)) {
+    if (source.ast.is.IsTypeReferenceNode(node)) {
       rewrites.push(Object.freeze({
         node,
         fact,
@@ -61,12 +45,12 @@ export function createSourcePrimitiveLoweringPlan(
       }));
       continue;
     }
-    if (IsImportSpecifier(node)) {
+    if (source.ast.is.IsImportSpecifier(node)) {
       assertTypeOnlyBinding(source, node, "import");
       importBindings.push(node);
       continue;
     }
-    if (IsExportSpecifier(node)) {
+    if (source.ast.is.IsExportSpecifier(node)) {
       throw new Error(
         "TypeScript source-primitive lowering does not yet materialize external primitive re-exports",
       );
@@ -89,7 +73,7 @@ export function createSourcePrimitiveLoweringPlan(
 
   const removableBindings = new Set(importBindings);
   for (const node of program.nodes) {
-    if (!IsNamespaceImport(node)) {
+    if (!source.ast.is.IsNamespaceImport(node)) {
       continue;
     }
     rejectSelectedNamespacePrimitive(source, node, rewrites);
@@ -156,9 +140,9 @@ function rejectSelectedNamespacePrimitive(
   }
   const sourceFile = requiredSourceFile(source, namespaceImport);
   const selected = rewrites.some((rewrite) => {
-    const typeName = AsTypeReferenceNode(rewrite.node)?.TypeName;
+    const typeName = source.ast.as.AsTypeReferenceNode(rewrite.node)?.TypeName;
     return typeName !== undefined &&
-      IsQualifiedName(typeName) &&
+      source.ast.is.IsQualifiedName(typeName) &&
       requiredSourceFile(source, rewrite.node) === sourceFile &&
       moduleIdentity(source.sourceFacts.getFact(
           rewrite.node,

@@ -1,6 +1,6 @@
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
+import { KindTypeReference } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import { KindTypeReference } from "@tsonic/tsts/target-ast";
 
 import type { TargetProgramIndex } from "../program-index.js";
 import type { PointerTypedFactLedger } from "./flow-fact-ledger.js";

@@ -27,7 +27,7 @@ run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 record=".temp/guarded-suite-$run_id"
 mkdir -p "$record"
 printf '%s\n' "$record" >.temp/latest-guarded-suite
-find dist -type f -name '*.test.js' -print | sort >"$record/tests.list"
+find dist packages/*/dist -type f -name '*.test.js' -print | sort >"$record/tests.list"
 if [[ ! -s "$record/tests.list" ]]; then
   echo "guarded suite found no built test files" >&2
   exit 66

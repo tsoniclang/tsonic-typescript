@@ -1,24 +1,4 @@
-import type {
-  Node,
-  PointerOperationFact,
-  SourceFile,
-} from "@tsonic/tsts";
-import {
-  AsCallExpression,
-  AsConstructorDeclaration,
-  AsMethodDeclaration,
-  AsNewExpression,
-  AsParameterDeclaration,
-  AsReturnStatement,
-  IsBlock,
-  IsCallExpression,
-  IsClassDeclaration,
-  IsConstructorDeclaration,
-  IsIdentifier,
-  IsMethodDeclaration,
-  IsNewExpression,
-  IsReturnStatement,
-} from "@tsonic/tsts/target-ast";
+import type { Node, PointerOperationFact, SourceFile } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { PointerTypedFactLedger } from "../flow-fact-ledger.js";
@@ -106,7 +86,7 @@ export function planCanonicalPointerKeyMaps(
     if (
       method === undefined ||
       classDeclaration === undefined ||
-      !IsClassDeclaration(classDeclaration)
+      !source.ast.is.IsClassDeclaration(classDeclaration)
     ) {
       continue;
     }
@@ -251,8 +231,8 @@ function completeMapPlan(
   }
   const constructorDeclaration = soleConstructor(source, classDeclaration);
   const constructor = constructorDeclaration !== undefined &&
-      IsConstructorDeclaration(constructorDeclaration)
-    ? AsConstructorDeclaration(constructorDeclaration)
+      source.ast.is.IsConstructorDeclaration(constructorDeclaration)
+    ? source.ast.as.AsConstructorDeclaration(constructorDeclaration)
     : undefined;
   const constructorParameters = constructor?.Parameters?.Nodes ?? [];
   const storageParameter = constructorParameters[1];
@@ -272,7 +252,7 @@ function completeMapPlan(
     storageParameter,
   );
   const hashParameter = source.ast.parameters(hashMethod)[0];
-  const keyTypeNode = AsParameterDeclaration(hashParameter)?.Type;
+  const keyTypeNode = source.ast.as.AsParameterDeclaration(hashParameter)?.Type;
   if (
     storageConstruction === undefined ||
     storageAliasTypeNodes === undefined ||
@@ -282,7 +262,7 @@ function completeMapPlan(
   }
   const valueTypeNode = storedValueType(
     source,
-    AsParameterDeclaration(storageParameter)?.Type,
+    source.ast.as.AsParameterDeclaration(storageParameter)?.Type,
     storageConstruction,
     storageAliasTypeNodes,
   );
@@ -325,20 +305,20 @@ function exactOperationMethod(
   operation: PointerOperationFact,
 ): Node | undefined {
   const statement = source.ast.parent(operation.call);
-  if (statement === undefined || !IsReturnStatement(statement)) {
+  if (statement === undefined || !source.ast.is.IsReturnStatement(statement)) {
     return undefined;
   }
   const body = statement === undefined ? undefined : source.ast.parent(statement);
-  if (body === undefined || !IsBlock(body)) {
+  if (body === undefined || !source.ast.is.IsBlock(body)) {
     return undefined;
   }
   const method = body === undefined ? undefined : source.ast.parent(body);
-  if (method === undefined || !IsMethodDeclaration(method)) {
+  if (method === undefined || !source.ast.is.IsMethodDeclaration(method)) {
     return undefined;
   }
-  const parsed = AsMethodDeclaration(method);
+  const parsed = source.ast.as.AsMethodDeclaration(method);
   const statements = source.ast.statements(body);
-  const returned = AsReturnStatement(statement);
+  const returned = source.ast.as.AsReturnStatement(statement);
   const parameterCount = operation.operation === "hash-pointer" ? 1 : 2;
   return parsed !== undefined &&
       statements.length === 1 &&
@@ -358,8 +338,8 @@ function callsToDeclaration(
   const calls: Node[] = [];
   for (const reference of source.navigation.referencesToDeclaration(declaration)) {
     const parent = source.ast.parent(reference);
-    const directCall = parent !== undefined && IsCallExpression(parent) &&
-        AsCallExpression(parent)?.Expression === reference
+    const directCall = parent !== undefined && source.ast.is.IsCallExpression(parent) &&
+        source.ast.as.AsCallExpression(parent)?.Expression === reference
       ? parent
       : undefined;
     const access = directCall === undefined ? parent : reference;
@@ -367,8 +347,8 @@ function callsToDeclaration(
       (access === undefined ? undefined : source.ast.parent(access));
     if (
       call !== undefined &&
-      IsCallExpression(call) &&
-      AsCallExpression(call)?.Expression === access
+      source.ast.is.IsCallExpression(call) &&
+      source.ast.as.AsCallExpression(call)?.Expression === access
     ) {
       calls.push(call);
     }
@@ -413,8 +393,8 @@ function containingMethod(
   node: Node,
 ): Node | undefined {
   let current = source.ast.parent(node);
-  while (current !== undefined && !IsClassDeclaration(current)) {
-    if (IsMethodDeclaration(current)) {
+  while (current !== undefined && !source.ast.is.IsClassDeclaration(current)) {
+    if (source.ast.is.IsMethodDeclaration(current)) {
       return current;
     }
     current = source.ast.parent(current);
@@ -427,7 +407,7 @@ function soleConstructor(
   classDeclaration: Node,
 ): Node | undefined {
   const constructors = source.ast.members(classDeclaration).filter(
-    (member): member is Node => member !== undefined && IsConstructorDeclaration(member),
+    (member): member is Node => member !== undefined && source.ast.is.IsConstructorDeclaration(member),
   );
   return constructors.length === 1 ? constructors[0] : undefined;
 }
@@ -436,13 +416,13 @@ function validStorageParameter(
   source: TargetSourceProgram,
   parameter: Node,
 ): boolean {
-  const parsed = AsParameterDeclaration(parameter);
+  const parsed = source.ast.as.AsParameterDeclaration(parameter);
   return parsed !== undefined &&
     parsed.Type !== undefined &&
     parsed.Initializer === undefined &&
     parsed.DotDotDotToken === undefined &&
     parsed.QuestionToken === undefined &&
-    IsIdentifier(parsed.name) &&
+    source.ast.is.IsIdentifier(parsed.name) &&
     source.ast.hasModifierKind(parameter, "private") &&
     source.ast.hasModifierKind(parameter, "readonly");
 }
@@ -454,21 +434,21 @@ function soleStorageConstruction(
   const constructions: Node[] = [];
   for (const reference of source.navigation.referencesToDeclaration(classDeclaration)) {
     const parent = source.ast.parent(reference);
-    const construction = parent !== undefined && IsNewExpression(parent)
-      ? AsNewExpression(parent)
+    const construction = parent !== undefined && source.ast.is.IsNewExpression(parent)
+      ? source.ast.as.AsNewExpression(parent)
       : undefined;
     if (
       construction?.Expression !== reference ||
       construction.Arguments?.Nodes.length !== 3 ||
       construction.Arguments.Nodes[1] === undefined ||
-      !IsNewExpression(construction.Arguments.Nodes[1]) ||
+      !source.ast.is.IsNewExpression(construction.Arguments.Nodes[1]) ||
       parent === undefined ||
       containingMethod(source, parent) === undefined
     ) {
       continue;
     }
     const storage = construction.Arguments.Nodes[1];
-    const storageNew = AsNewExpression(storage);
+    const storageNew = source.ast.as.AsNewExpression(storage);
     if (
       storageNew?.Arguments !== undefined &&
       storageNew.Arguments.Nodes.length !== 0

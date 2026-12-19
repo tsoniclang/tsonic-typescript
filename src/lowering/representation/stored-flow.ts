@@ -1,12 +1,5 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import {
-  AsCallExpression,
-  AsVariableDeclaration,
-  IsCallExpression,
-  IsIdentifier,
-  IsVariableDeclaration,
-} from "@tsonic/tsts/target-ast";
 
 import { closedConstBinding, type TargetProgramIndex } from "../program-index.js";
 import type { RepresentationBindingProof } from "./binding-proof.js";
@@ -43,12 +36,12 @@ export function createStoredRepresentationFlowPlan(
   const candidateBindings = new Set<Node>();
   const candidateArgumentsByBinding = new Map<Node, Node[]>();
   for (const candidate of candidates) {
-    const argument = AsCallExpression(candidate.call)?.Arguments?.Nodes[0];
-    if (argument === undefined || !IsIdentifier(argument)) {
+    const argument = source.ast.as.AsCallExpression(candidate.call)?.Arguments?.Nodes[0];
+    if (argument === undefined || !source.ast.is.IsIdentifier(argument)) {
       continue;
     }
     const binding = source.navigation.sourceReferenceFor(argument)?.declaration;
-    if (binding === undefined || !IsVariableDeclaration(binding)) {
+    if (binding === undefined || !source.ast.is.IsVariableDeclaration(binding)) {
       continue;
     }
     candidateByArgument.set(argument, candidate);
@@ -86,14 +79,14 @@ function resolveFlow(
   candidateByArgument: ReadonlyMap<Node, ProjectionCallShape>,
   candidateArguments: readonly Node[],
 ): StoredRepresentationFlow | undefined {
-  const declaration = AsVariableDeclaration(binding);
+  const declaration = source.ast.as.AsVariableDeclaration(binding);
   const construction = declaration?.Initializer;
   if (
     declaration === undefined ||
     declaration.Type !== undefined ||
     declaration.ExclamationToken !== undefined ||
     construction === undefined ||
-    !IsCallExpression(construction) ||
+    !source.ast.is.IsCallExpression(construction) ||
     !closedConstBinding(source, program, binding)
   ) {
     return undefined;

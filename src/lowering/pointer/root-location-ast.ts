@@ -1,32 +1,11 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import { replaceStatements, type FileSyntax } from "../file-statements.js";
+import type { AstReader, Node, TargetFactory } from "@tsoniclang/tsts";
 import {
-  AsSourceFile,
-  IsImportDeclaration,
   KindEqualsToken,
   KindObjectKeyword,
   KindThisKeyword,
   KindUndefinedKeyword,
-  NewBinaryExpression,
-  NewBlock,
-  NewClassDeclaration,
-  NewConstructorDeclaration,
-  NewExpressionStatement,
-  NewIdentifier,
-  NewKeywordExpression,
-  NewKeywordTypeNode,
-  NewNewExpression,
-  NewNumericLiteral,
-  NewParameterDeclaration,
-  NewPropertyAccessExpression,
-  NewPropertyDeclaration,
-  NewToken,
-  NewTypeParameterDeclaration,
-  NewTypeReferenceNode,
-  NewVoidExpression,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateSourceFile,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+} from "@tsoniclang/tsts";
 
 import type { GeneratedBindingName } from "../generated-names.js";
 import { PointerLoweringError } from "./diagnostic.js";
@@ -38,59 +17,48 @@ const storageKeyName = "storageKey";
 const valueName = "value";
 
 export function rootLocationConstruction(
-  factory: NodeFactory,
+  factory: TargetFactory,
   className: GeneratedBindingName,
   typeArguments: readonly Node[],
   initial: Node,
 ): Node {
   return requiredNode(
-    NewNewExpression(
-      factory,
+    factory.createNewExpression(
       identifier(factory, className.text),
       typeArguments.length === 0
         ? undefined
-        : NodeFactory_NewNodeList(factory, [...typeArguments]),
-      NodeFactory_NewNodeList(factory, [initial]),
+        : factory.createNodeList([...typeArguments]),
+      factory.createNodeList([initial]),
     ),
     "root-location construction",
   );
 }
 
 export function insertRootLocationClass(
-  factory: NodeFactory,
-  sourceFile: SourceFile,
+  factory: TargetFactory,
+  sourceFile: FileSyntax,
   className: GeneratedBindingName,
-): SourceFile {
+): FileSyntax {
   const statements = [...(sourceFile.Statements?.Nodes ?? [])];
   statements.splice(
-    statementInsertionIndex(statements),
+    statementInsertionIndex(factory.ast, statements),
     0,
     rootLocationClass(factory, className),
   );
-  const updated = AsSourceFile(NodeFactory_UpdateSourceFile(
-    factory,
-    sourceFile,
-    NodeFactory_NewNodeList(factory, statements),
-    sourceFile.EndOfFileToken,
-  ));
-  if (updated === undefined) {
-    throw new PointerLoweringError("root-location class could not be inserted");
-  }
-  return updated;
+  return replaceStatements(factory, sourceFile, statements);
 }
 
 function rootLocationClass(
-  factory: NodeFactory,
+  factory: TargetFactory,
   className: GeneratedBindingName,
 ): Node {
   return requiredNode(
-    NewClassDeclaration(
-      factory,
+    factory.createClassDeclaration(
       undefined,
       identifier(factory, className.text),
-      NodeFactory_NewNodeList(factory, [typeParameter(factory)]),
+      factory.createNodeList([typeParameter(factory)]),
       undefined,
-      NodeFactory_NewNodeList(factory, [
+      factory.createNodeList([
         property(factory, storageIdentityName, objectType(factory)),
         property(factory, storageKeyName, undefinedType(factory)),
         property(factory, valueName, valueType(factory)),
@@ -101,10 +69,9 @@ function rootLocationClass(
   );
 }
 
-function typeParameter(factory: NodeFactory): Node {
+function typeParameter(factory: TargetFactory): Node {
   return requiredNode(
-    NewTypeParameterDeclaration(
-      factory,
+    factory.createTypeParameterDeclaration(
       undefined,
       identifier(factory, typeParameterName),
       undefined,
@@ -115,10 +82,9 @@ function typeParameter(factory: NodeFactory): Node {
   );
 }
 
-function property(factory: NodeFactory, name: string, type: Node): Node {
+function property(factory: TargetFactory, name: string, type: Node): Node {
   return requiredNode(
-    NewPropertyDeclaration(
-      factory,
+    factory.createPropertyDeclaration(
       undefined,
       identifier(factory, name),
       undefined,
@@ -129,10 +95,9 @@ function property(factory: NodeFactory, name: string, type: Node): Node {
   );
 }
 
-function constructor(factory: NodeFactory): Node {
+function constructor(factory: TargetFactory): Node {
   const parameter = requiredNode(
-    NewParameterDeclaration(
-      factory,
+    factory.createParameterDeclaration(
       undefined,
       undefined,
       identifier(factory, initialParameterName),
@@ -143,17 +108,15 @@ function constructor(factory: NodeFactory): Node {
     "root-location initial parameter",
   );
   return requiredNode(
-    NewConstructorDeclaration(
-      factory,
+    factory.createConstructorDeclaration(
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, [parameter]),
+      factory.createNodeList([parameter]),
       undefined,
       undefined,
       requiredNode(
-        NewBlock(
-          factory,
-          NodeFactory_NewNodeList(factory, [
+        factory.createBlock(
+          factory.createNodeList([
             assignmentStatement(
               factory,
               storageIdentityName,
@@ -180,31 +143,29 @@ function constructor(factory: NodeFactory): Node {
 }
 
 function assignmentStatement(
-  factory: NodeFactory,
+  factory: TargetFactory,
   propertyName: string,
   value: Node,
 ): Node {
   const assignment = requiredNode(
-    NewBinaryExpression(
-      factory,
+    factory.createBinaryExpression(
       undefined,
       thisProperty(factory, propertyName),
       undefined,
-      NewToken(factory, KindEqualsToken),
+      factory.createToken(KindEqualsToken),
       value,
     ),
     `root-location ${propertyName} assignment`,
   );
   return requiredNode(
-    NewExpressionStatement(factory, assignment),
+    factory.createExpressionStatement(assignment),
     `root-location ${propertyName} statement`,
   );
 }
 
-function thisProperty(factory: NodeFactory, name: string): Node {
+function thisProperty(factory: TargetFactory, name: string): Node {
   return requiredNode(
-    NewPropertyAccessExpression(
-      factory,
+    factory.createPropertyAccessExpression(
       thisExpression(factory),
       undefined,
       identifier(factory, name),
@@ -214,41 +175,39 @@ function thisProperty(factory: NodeFactory, name: string): Node {
   );
 }
 
-function thisExpression(factory: NodeFactory): Node {
+function thisExpression(factory: TargetFactory): Node {
   return requiredNode(
-    NewKeywordExpression(factory, KindThisKeyword),
+    factory.createKeywordExpression(KindThisKeyword),
     "root-location this expression",
   );
 }
 
-function undefinedExpression(factory: NodeFactory): Node {
+function undefinedExpression(factory: TargetFactory): Node {
   return requiredNode(
-    NewVoidExpression(
-      factory,
-      requiredNode(NewNumericLiteral(factory, "0", 0), "zero literal"),
+    factory.createVoidExpression(
+      requiredNode(factory.createNumericLiteral("0", 0), "zero literal"),
     ),
     "root-location undefined expression",
   );
 }
 
-function objectType(factory: NodeFactory): Node {
+function objectType(factory: TargetFactory): Node {
   return requiredNode(
-    NewKeywordTypeNode(factory, KindObjectKeyword),
+    factory.createKeywordTypeNode(KindObjectKeyword),
     "root-location object type",
   );
 }
 
-function undefinedType(factory: NodeFactory): Node {
+function undefinedType(factory: TargetFactory): Node {
   return requiredNode(
-    NewKeywordTypeNode(factory, KindUndefinedKeyword),
+    factory.createKeywordTypeNode(KindUndefinedKeyword),
     "root-location undefined type",
   );
 }
 
-function valueType(factory: NodeFactory): Node {
+function valueType(factory: TargetFactory): Node {
   return requiredNode(
-    NewTypeReferenceNode(
-      factory,
+    factory.createTypeReferenceNode(
       identifier(factory, typeParameterName),
       undefined,
     ),
@@ -256,19 +215,19 @@ function valueType(factory: NodeFactory): Node {
   );
 }
 
-function identifier(factory: NodeFactory, text: string): Node {
+function identifier(factory: TargetFactory, text: string): Node {
   return requiredNode(
-    NewIdentifier(factory, text),
+    factory.createIdentifier(text),
     `root-location identifier ${text}`,
   );
 }
 
-function statementInsertionIndex(
+function statementInsertionIndex(ast: AstReader,
   statements: readonly (Node | undefined)[],
 ): number {
   let insertionIndex = 0;
   for (let index = 0; index < statements.length; index += 1) {
-    if (IsImportDeclaration(statements[index])) {
+    if (ast.is.IsImportDeclaration(statements[index])) {
       insertionIndex = index + 1;
     }
   }

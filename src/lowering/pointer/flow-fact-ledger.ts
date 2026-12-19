@@ -1,13 +1,5 @@
-import {
-  pointerFactKey,
-  pointerOperationFactKey,
-} from "@tsonic/tsts";
-import type {
-  ExtensionFactSubject,
-  Node,
-  PointerFact,
-  PointerOperationFact,
-} from "@tsonic/tsts";
+import type { ExtensionFactSubject, Node, PointerFact, PointerOperationFact } from "@tsoniclang/tsts";
+import { pointerFactKey, pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { TargetProgramIndex } from "../program-index.js";

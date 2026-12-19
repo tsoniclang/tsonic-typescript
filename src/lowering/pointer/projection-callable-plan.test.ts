@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-
-import {
-  AsCallExpression,
-  AsExpressionWithTypeArguments,
-  IsArrowFunction,
-  IsCallExpression,
-  IsExpressionWithTypeArguments,
-} from "@tsonic/tsts/target-ast";
+import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import { prepareTypeScriptLowering } from "../transform.js";
 import { createTargetProgramIndex } from "../program-index.js";
@@ -59,10 +52,10 @@ test("forwarding projections preserve explicit generic instantiation", () => {
     export const result = hashPointer(pointer);
   `);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, createFixturePointerFlowPlan(fixture.source));
-  const call = callNamed(fixture, lowered.sourceFile, "projectLocation");
-  for (const argument of AsCallExpression(call)?.Arguments?.Nodes.slice(1) ?? []) {
-    assert.equal(IsExpressionWithTypeArguments(argument), true);
-    const selected = AsExpressionWithTypeArguments(argument);
+  const call = callNamed(lowered.syntax, lowered.sourceFile, "projectLocation");
+  for (const argument of lowered.syntax.ast.as.AsCallExpression(call)?.Arguments?.Nodes.slice(1) ?? []) {
+    assert.equal(lowered.syntax.ast.is.IsExpressionWithTypeArguments(argument), true);
+    const selected = lowered.syntax.ast.as.AsExpressionWithTypeArguments(argument);
     assert.ok(selected);
     assert.equal(selected.TypeArguments?.Nodes.length, 1);
   }
@@ -84,9 +77,9 @@ test("implicit generic instantiation retains the checked forwarding context", ()
     export const result = hashPointer(pointer);
   `);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, createFixturePointerFlowPlan(fixture.source));
-  const call = callNamed(fixture, lowered.sourceFile, "projectLocation");
-  for (const argument of AsCallExpression(call)?.Arguments?.Nodes.slice(1) ?? []) {
-    assert.equal(IsArrowFunction(argument), true);
+  const call = callNamed(lowered.syntax, lowered.sourceFile, "projectLocation");
+  for (const argument of lowered.syntax.ast.as.AsCallExpression(call)?.Arguments?.Nodes.slice(1) ?? []) {
+    assert.equal(lowered.syntax.ast.is.IsArrowFunction(argument), true);
   }
 });
 
@@ -97,14 +90,14 @@ test("elides exact project-pointer forwarding callables at their semantic owner"
     fixture.sourceFile,
     createFixturePointerFlowPlan(fixture.source),
   );
-  const call = callNamed(fixture, lowered.sourceFile, "projectLocation");
-  const arguments_ = AsCallExpression(call)?.Arguments?.Nodes ?? [];
+  const call = callNamed(lowered.syntax, lowered.sourceFile, "projectLocation");
+  const arguments_ = lowered.syntax.ast.as.AsCallExpression(call)?.Arguments?.Nodes ?? [];
 
   assert.equal(arguments_.length, 3);
-  assert.equal(IsArrowFunction(arguments_[1]), false);
-  assert.equal(IsArrowFunction(arguments_[2]), false);
-  assert.equal(propertyText(fixture, arguments_[1]), "Box.from");
-  assert.equal(propertyText(fixture, arguments_[2]), "Box.to");
+  assert.equal(lowered.syntax.ast.is.IsArrowFunction(arguments_[1]), false);
+  assert.equal(lowered.syntax.ast.is.IsArrowFunction(arguments_[2]), false);
+  assert.equal(propertyText(lowered.syntax, arguments_[1]), "Box.from");
+  assert.equal(propertyText(lowered.syntax, arguments_[2]), "Box.to");
 });
 
 test("elides exact forwarding callables through module imports", () => {
@@ -143,13 +136,13 @@ export class Box {
     fixture.sourceFile,
     createFixturePointerFlowPlan(fixture.source),
   );
-  const call = callNamed(fixture, lowered.sourceFile, "projectLocation");
-  const arguments_ = AsCallExpression(call)?.Arguments?.Nodes ?? [];
+  const call = callNamed(lowered.syntax, lowered.sourceFile, "projectLocation");
+  const arguments_ = lowered.syntax.ast.as.AsCallExpression(call)?.Arguments?.Nodes ?? [];
 
-  assert.equal(IsArrowFunction(arguments_[1]), false);
-  assert.equal(IsArrowFunction(arguments_[2]), false);
-  assert.equal(propertyText(fixture, arguments_[1]), "ImportedBox.from");
-  assert.equal(propertyText(fixture, arguments_[2]), "ImportedBox.to");
+  assert.equal(lowered.syntax.ast.is.IsArrowFunction(arguments_[1]), false);
+  assert.equal(lowered.syntax.ast.is.IsArrowFunction(arguments_[2]), false);
+  assert.equal(propertyText(lowered.syntax, arguments_[1]), "ImportedBox.from");
+  assert.equal(propertyText(lowered.syntax, arguments_[2]), "ImportedBox.to");
 });
 
 test("forwarded converters remain method values rather than static invocations", () => {
@@ -175,11 +168,11 @@ test("forwarded converters remain method values rather than static invocations",
   for (const file of source.navigation.sourceFiles) {
     const result = prepared.transaction.lower(file);
     if (file !== fixture.sourceFile) continue;
-    visit(source, result.sourceFile, node => {
-      if (source.ast.is.IsPropertyAccessExpression(node)) {
-        const access = source.ast.as.AsPropertyAccessExpression(node);
-        if (access?.Expression !== undefined && source.ast.is.IsIdentifier(access.Expression) &&
-            source.ast.text(access.Expression) === "Box") references.push(source.ast.text(access.name));
+    visit(prepared.transaction.syntax, result.sourceFile, node => {
+      if (prepared.transaction.syntax.ast.is.IsPropertyAccessExpression(node)) {
+        const access = prepared.transaction.syntax.ast.as.AsPropertyAccessExpression(node);
+        if (access?.Expression !== undefined && prepared.transaction.syntax.ast.is.IsIdentifier(access.Expression) &&
+            prepared.transaction.syntax.ast.text(access.Expression) === "Box") references.push(prepared.transaction.syntax.ast.text(access.name));
       }
     });
   }
@@ -273,19 +266,19 @@ test("canonical pointer profile preserves exact forwarding callables", () => {
 });
 
 function callNamed(
-  fixture: ReturnType<typeof checkedPointerFixture>,
+  syntax: Pick<TargetSourceProgram, "ast">,
   root: Parameters<typeof visit>[1],
   name: string,
 ) {
   let selected: Parameters<typeof visit>[1] | undefined;
-  visit(fixture.source, root, (node) => {
-    if (!IsCallExpression(node)) {
+  visit(syntax, root, (node) => {
+    if (!syntax.ast.is.IsCallExpression(node)) {
       return;
     }
-    const expression = AsCallExpression(node)?.Expression;
-    const property = fixture.source.ast.as.AsPropertyAccessExpression(expression);
+    const expression = syntax.ast.as.AsCallExpression(node)?.Expression;
+    const property = syntax.ast.as.AsPropertyAccessExpression(expression);
     const calledName = property?.name ?? expression;
-    if (calledName !== undefined && fixture.source.ast.text(calledName) === name) {
+    if (calledName !== undefined && syntax.ast.text(calledName) === name) {
       selected = node;
     }
   });
@@ -294,10 +287,10 @@ function callNamed(
 }
 
 function propertyText(
-  fixture: ReturnType<typeof checkedPointerFixture>,
+  syntax: Pick<TargetSourceProgram, "ast">,
   node: Parameters<typeof visit>[1] | undefined,
 ): string {
-  const property = fixture.source.ast.as.AsPropertyAccessExpression(node);
+  const property = syntax.ast.as.AsPropertyAccessExpression(node);
   assert.ok(property?.Expression !== undefined && property.name !== undefined);
-  return `${fixture.source.ast.text(property.Expression)}.${fixture.source.ast.text(property.name)}`;
+  return `${syntax.ast.text(property.Expression)}.${syntax.ast.text(property.name)}`;
 }

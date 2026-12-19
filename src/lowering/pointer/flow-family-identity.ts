@@ -1,7 +1,4 @@
-import type { Node, PointerOperationFact } from "@tsonic/tsts";
-import {
-  IsDecorator,
-} from "@tsonic/tsts/target-ast";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import { transparentExpression } from "./flow-syntax.js";
@@ -211,7 +208,7 @@ function isFreshFactoryCall(
     !source.ast.hasModifierKind(methodReference.declaration, "static") ||
     source.ast.hasModifierKind(methodReference.declaration, "async") ||
     source.ast.modifiers(methodReference.declaration).some((modifier) =>
-      IsDecorator(modifier)
+      source.ast.is.IsDecorator(modifier)
     ) ||
     !isStableFamily(source, familyIdentity, proof) ||
     proof.hasBindingWrite(methodReference.declaration)
@@ -240,7 +237,7 @@ function isFreshFactoryDeclaration(
     ? source.ast.as.AsMethodDeclaration(declaration)
     : undefined;
   const body = source.ast.body(declaration);
-  const statements = source.ast.statements(body);
+  const statements = body === undefined ? [] : source.ast.statements(body);
   proof.ledger.record("direct-family");
   const returnStatement = statements.length === 1 && statements[0] !== undefined &&
       source.ast.is.IsReturnStatement(statements[0])
@@ -255,7 +252,7 @@ function isFreshFactoryDeclaration(
     body === undefined ||
     returned === undefined ||
     source.ast.hasModifierKind(declaration, "async") ||
-    source.ast.modifiers(declaration).some((modifier) => IsDecorator(modifier)) ||
+    source.ast.modifiers(declaration).some((modifier) => source.ast.is.IsDecorator(modifier)) ||
     proof.hasBindingWrite(declaration) ||
     callInfo?.outcome !== "applicable" ||
     callInfo.sourceSelectedSignatureKind !== "resolved" ||
@@ -289,7 +286,7 @@ function isStableFamily(
 ): boolean {
   proof.ledger.record("direct-family");
   return source.ast.extendsHeritageElements(familyIdentity).length === 0 &&
-    !source.ast.modifiers(familyIdentity).some((modifier) => IsDecorator(modifier)) &&
+    !source.ast.modifiers(familyIdentity).some((modifier) => source.ast.is.IsDecorator(modifier)) &&
     !proof.hasBindingWrite(familyIdentity);
 }
 

@@ -1,25 +1,6 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  AsCallExpression,
-  AsSourceFile,
-  IsCallExpression,
-  IsClassDeclaration,
-  IsMethodDeclaration,
-  IsSourceFile,
-  KindCallExpression,
-  KindImportKeyword,
-  NewIdentifier,
-  NewPropertyAccessExpression,
-  NewVariableDeclaration,
-  NewVariableDeclarationList,
-  NewVariableStatement,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateCallExpression,
-  NodeFactory_UpdateSourceFile,
-  NodeFlagsConst,
-  type NodeFactory,
-  type TargetAstRewrite,
-} from "@tsonic/tsts/target-ast";
+import { replaceStatements } from "../file-statements.js";
+import type { Node, SourceFile, TargetFactory, TargetRewrite } from "@tsoniclang/tsts";
+import { KindCallExpression, KindImportKeyword, NodeFlagsConst } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { ProgramGeneratedNames } from "../generated-names.js";
@@ -53,8 +34,8 @@ export function planStaticCalls(
   identityFor: SourceIdentityResolver,
   claims: readonly StableStaticCalls[],
   eliminatesInvocation: (call: Node) => boolean,
-): ReadonlyMap<SourceFile, TargetAstRewrite> {
-  const plans = new Map<SourceFile, TargetAstRewrite>();
+): ReadonlyMap<SourceFile, TargetRewrite> {
+  const plans = new Map<SourceFile, TargetRewrite>();
   if (claims.length === 0) return plans;
   const documents = new Map(program.sourceFiles.map(file => [identityFor(file), file]));
   const selections = new Map<SourceFile, Map<string, StableStaticCalls>>();
@@ -69,8 +50,8 @@ export function planStaticCalls(
   const byFile = new Map<SourceFile, Map<Node, Owner>>();
   for (const [file, selection] of selections) {
     const local = new Map<Node, Owner>();
-    for (const declaration of file.Statements?.Nodes ?? []) {
-      if (declaration === undefined || !IsClassDeclaration(declaration)) continue;
+    for (const declaration of source.ast.statements(file)) {
+      if (declaration === undefined || !source.ast.is.IsClassDeclaration(declaration)) continue;
       const name = source.ast.name(declaration);
       if (name === undefined || !source.ast.is.IsIdentifier(name)) continue;
       const claim = selection.get(source.ast.text(name));
@@ -90,15 +71,15 @@ export function planStaticCalls(
   const retained = new Set<Node>();
   let dynamic = false;
   for (const node of program.nodesOfKind(KindCallExpression)) {
-    const call = AsCallExpression(node);
+    const call = source.ast.as.AsCallExpression(node);
     if (call?.Expression === undefined) continue;
-    if (call.Expression.Kind === KindImportKeyword) dynamic = true;
+    if (source.ast.kind(call.Expression) === KindImportKeyword) dynamic = true;
     if (call.QuestionDotToken !== undefined || !source.ast.is.IsPropertyAccessExpression(call.Expression)) continue;
     const access = source.ast.as.AsPropertyAccessExpression(call.Expression);
     if (access?.Expression === undefined || !source.ast.is.IsIdentifier(access.Expression) ||
         access.QuestionDotToken !== undefined) continue;
     const method = directTargetDeclaration(source, call.Expression);
-    if (method === undefined || !IsMethodDeclaration(method) || retained.has(method)) continue;
+    if (method === undefined || !source.ast.is.IsMethodDeclaration(method) || retained.has(method)) continue;
     const parent = source.ast.parent(method);
     if (parent === undefined) continue;
     const owner = owners.get(parent);
@@ -169,7 +150,7 @@ function rewriteStaticCalls(
   owners: ReadonlyMap<Node, Owner>,
   calls: Map<Node, string>,
   module: StaticModule | undefined,
-): TargetAstRewrite {
+): TargetRewrite {
   const insertions = new Map<Node, Owner>();
   return (original, updated, factory) => {
     const edge = module?.edges.get(original);
@@ -179,24 +160,23 @@ function rewriteStaticCalls(
     }
     const binding = calls.get(original);
     if (binding !== undefined) {
-      const call = IsCallExpression(updated) ? AsCallExpression(updated) : undefined;
-      if (call === undefined || call.Expression !== AsCallExpression(original)?.Expression) {
+      const call = factory.ast.is.IsCallExpression(updated) ? factory.ast.as.AsCallExpression(updated) : undefined;
+      if (call?.Arguments === undefined || call.Expression !== factory.ast.as.AsCallExpression(original)?.Expression) {
         throw new Error("Stable static target changed before direct binding");
       }
       calls.delete(original);
-      return required(NodeFactory_UpdateCallExpression(
-        factory, call, NewIdentifier(factory, binding), call.QuestionDotToken,
+      return required(factory.updateCallExpression(call.node, factory.createIdentifier(binding), call.QuestionDotToken,
         call.TypeArguments, call.Arguments, call.Flags,
       ));
     }
     const owner = owners.get(original);
     if (owner !== undefined) insertions.set(updated, owner);
-    if (!IsSourceFile(original)) return updated;
-    const file = IsSourceFile(updated) ? AsSourceFile(updated) : undefined;
+    if (!factory.ast.is.IsSourceFile(original)) return updated;
+    const file = factory.ast.is.IsSourceFile(updated) ? factory.ast.as.AsSourceFile(updated) : undefined;
     if (file === undefined || calls.size !== 0 || insertions.size !== owners.size || (module?.edges.size ?? 0) !== 0) {
       throw new Error("Incomplete stable static rewrite");
     }
-    const statements: (Node | undefined)[] = [];
+    const statements: Node[] = [];
     for (const statement of file.Statements?.Nodes ?? []) {
       statements.push(statement);
       if (statement === undefined) continue;
@@ -204,24 +184,19 @@ function rewriteStaticCalls(
       if (selected === undefined) continue;
       insertions.delete(statement);
       const bindings = Array.from(selected.methods.values(), method => alias(factory, method));
-      statements.push(required(NewVariableStatement(factory, undefined, NewVariableDeclarationList(
-        factory, NodeFactory_NewNodeList(factory, bindings), NodeFlagsConst,
+      statements.push(required(factory.createVariableStatement(undefined, factory.createVariableDeclarationList(factory.createNodeList(bindings), NodeFlagsConst,
       ))));
     }
     if (insertions.size !== 0) throw new Error("Stable static declaration lost its class");
     if (module !== undefined && module.exports.size !== 0) statements.push(exportStaticMethods(factory, module.exports));
-    return required(NodeFactory_UpdateSourceFile(
-      factory, file, NodeFactory_NewNodeList(factory, statements), file.EndOfFileToken,
-    ));
+    return replaceStatements(factory, file, statements).node;
   };
 }
 
-function alias(factory: NodeFactory, binding: MethodBinding): Node {
-  const access = required(NewPropertyAccessExpression(
-    factory, NewIdentifier(factory, binding.owner), undefined, NewIdentifier(factory, binding.method), 0,
+function alias(factory: TargetFactory, binding: MethodBinding): Node {
+  const access = required(factory.createPropertyAccessExpression(factory.createIdentifier(binding.owner), undefined, factory.createIdentifier(binding.method), 0,
   ));
-  return required(NewVariableDeclaration(
-    factory, NewIdentifier(factory, binding.local), undefined, undefined, access,
+  return required(factory.createVariableDeclaration(factory.createIdentifier(binding.local), undefined, undefined, access,
   ));
 }
 

@@ -5,6 +5,26 @@ ordinary TypeScript.
 
 [`docs/spec/`](docs/spec/README.md) is the governing target contract.
 
+## Building and testing
+
+Use a built generated `@tsoniclang/tsts` in `../tsts` and the built
+`@tsonic/typescript-runtime` in `../typescript-runtime`. Run `npm ci`, then
+`TSONIC_TS_TEST_MEMORY_MAX=6G TSONIC_TS_TEST_OLD_SPACE_MIB=4608 npm test`
+from this directory. The suite builds the workspace and exercises
+both the target and all three supporting packages under the test guard.
+
+- `packages/driver` resolves the project, runs the checker with the supplied
+  extensions and invokes the selected provider only for an accepted program.
+- `packages/source-core` resolves source operations and layout facts through
+  the generated checker, including registrations from the Go ABI plugin.
+- `packages/target-api` owns the provider, source and artifact contracts.
+
+The checked program and the transform share one generated compiler instance.
+Only original nodes are valid for checker queries. Read the rewritten tree
+through the transform's syntax reader and encode it in that same transaction.
+
+## Lowering
+
 The target transforms TSTS's exact checked TS-Go-contract AST directly. It does
 not parse source again, join by ranges, recognize marker spellings, or patch
 text. The transformed tree is encoded with the pinned TS-Go external-AST

@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  AsCallExpression,
-  IsCallExpression,
-} from "@tsonic/tsts/target-ast";
 
 import { createTargetProgramIndex } from "../program-index.js";
 import { createTypeScriptOptimizationEvidence } from "../evidence.js";
@@ -45,7 +41,7 @@ test("eliminates exact identity and inverse representation calls", () => {
     "closed-direct",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.identityCandidateCount, 1);
   assert.equal(plan.inverseCandidateCount, 1);
@@ -80,7 +76,7 @@ test("keeps checked changes of type through runtime identity calls", () => {
     "closed-direct",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
   assert.equal(plan.identityCandidateCount, 4);
   assert.equal(result.rewriteCount, 1);
   assert.deepEqual(callTargets(fixture, result.sourceFile), ["Right.from", "Left.row", "row"]);
@@ -101,7 +97,7 @@ test("admits immutable reads of exact static converter methods", () => {
     "closed-direct",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.inverseCandidateCount, 1);
   assert.equal(plan.optimizedCount, 1);
@@ -125,7 +121,7 @@ test("preserves widening through both immediate and stored projections", () => {
     "closed-direct",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
   assert.equal(plan.inverseCandidateCount, 2);
   assert.equal(result.rewriteCount, 0);
   assert.equal(result.storedConstructionCount, 0);
@@ -145,7 +141,7 @@ test("preserves each representation candidate unless selected", () => {
     "preserve",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.identityCandidateCount, 1);
   assert.equal(plan.inverseCandidateCount, 1);
@@ -222,7 +218,7 @@ test("fails closed when an apparent projection pair is not exact", () => {
       "closed-direct",
       fixtureSourceIdentityFor(fixture.source),
     );
-    const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+    const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
     assert.equal(plan.optimizedCount, 0);
     assert.equal(result.rewriteCount, 0);
   }
@@ -305,16 +301,16 @@ function callTargets(
   root: Parameters<typeof visit>[1],
 ): readonly string[] {
   const targets: string[] = [];
-  visit(fixture.source, root, (node) => {
-    if (!IsCallExpression(node)) {
+  visit(fixture.syntax, root, (node) => {
+    if (!fixture.syntax.ast.is.IsCallExpression(node)) {
       return;
     }
-    const expression = AsCallExpression(node)?.Expression;
+    const expression = fixture.syntax.ast.as.AsCallExpression(node)?.Expression;
     if (expression !== undefined) {
-      const property = fixture.source.ast.as.AsPropertyAccessExpression(expression);
+      const property = fixture.syntax.ast.as.AsPropertyAccessExpression(expression);
       targets.push(property?.Expression === undefined
-        ? fixture.source.ast.text(expression)
-        : `${fixture.source.ast.text(property.Expression)}.${fixture.source.ast.text(property.name)}`);
+        ? fixture.syntax.ast.text(expression)
+        : `${fixture.syntax.ast.text(property.Expression)}.${fixture.syntax.ast.text(property.name)}`);
     }
   });
   return targets;

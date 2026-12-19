@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { tsonicPointerViewFactKey, tsonicMemoryFieldBindingFactKey, tsonicMemoryRecordBindingFactKey } from "@tsonic/source-core/facts";
-import type { ExtensionFactKey } from "@tsonic/tsts";
+import type { ExtensionFactKey } from "@tsoniclang/tsts";
 import { canonicalTypeScriptOptimizationProfile } from "../../profile.js";
 import { prepareTypeScriptLowering } from "../../transform.js";
 import { memoryFixture } from "./memory.test-support.js";

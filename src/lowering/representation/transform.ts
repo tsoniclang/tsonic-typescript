@@ -1,25 +1,5 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  AsCallExpression,
-  AsFunctionDeclaration,
-  AsMethodDeclaration,
-  IsFunctionDeclaration,
-  IsMethodDeclaration,
-  KindCommaToken,
-  NewBinaryExpression,
-  NewParenthesizedExpression,
-  NewToken,
-  NewVoidExpression,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateCallExpression,
-  NodeFactory_UpdateFunctionDeclaration,
-  NodeFactory_UpdateMethodDeclaration,
-  transformTargetSourceFile,
-} from "@tsonic/tsts/target-ast";
-import type {
-  NodeFactory,
-  TargetAstRewrite,
-} from "@tsonic/tsts/target-ast";
+import type { TargetAst, AstReader, Node, SourceFile, TargetFactory, TargetRewrite } from "@tsoniclang/tsts";
+import { KindCommaToken } from "@tsoniclang/tsts";
 
 import type { IdentityCallableSpecialization } from "./callable-plan.js";
 import type { RepresentationProjectionPlan } from "./plan.js";
@@ -34,7 +14,7 @@ export interface RepresentationProjectionRewriteResult {
 }
 
 export interface RepresentationProjectionRewriter {
-  readonly rewrite: TargetAstRewrite;
+  readonly rewrite: TargetRewrite;
   finish(sourceFile: SourceFile): RepresentationProjectionRewriteResult;
 }
 
@@ -52,7 +32,7 @@ export function createRepresentationProjectionRewriter(
   const consumedParameterCalls = new Set<Node>();
   let finished = false;
   return Object.freeze({
-    rewrite(original: Node, updated: Node, factory: NodeFactory): Node | undefined {
+    rewrite(original: Node, updated: Node, factory: TargetFactory): Node | undefined {
       if (finished) {
         throw new Error("representation projection rewriter is already finished");
       }
@@ -62,7 +42,7 @@ export function createRepresentationProjectionRewriter(
           throw new Error("representation projection was visited more than once");
         }
         consumed.add(original);
-        const call = AsCallExpression(updated);
+        const call = factory.ast.as.AsCallExpression(updated);
         const directArgument = call?.Arguments?.Nodes[0];
         if (directArgument === undefined || call?.Arguments?.Nodes.length !== 1) {
           throw new Error("planned representation call lost its transformed shape");
@@ -70,7 +50,7 @@ export function createRepresentationProjectionRewriter(
         if (selected.kind === "identity" || selected.kind === "stored") {
           return directCallResult(factory, call, directArgument);
         }
-        const inner = AsCallExpression(directArgument);
+        const inner = factory.ast.as.AsCallExpression(directArgument);
         const inverseArgument = inner?.Arguments?.Nodes[0];
         if (inverseArgument === undefined || inner?.Arguments?.Nodes.length !== 1) {
           throw new Error("planned inverse representation lost its inner call");
@@ -87,7 +67,7 @@ export function createRepresentationProjectionRewriter(
         if (consumedStoredConstructions.has(original)) {
           throw new Error("stored representation construction was visited twice");
         }
-        const call = AsCallExpression(updated);
+        const call = factory.ast.as.AsCallExpression(updated);
         const argument = call?.Arguments?.Nodes[0];
         if (argument === undefined || call?.Arguments?.Nodes.length !== 1) {
           throw new Error("stored representation construction lost its argument");
@@ -102,7 +82,7 @@ export function createRepresentationProjectionRewriter(
         if (consumedParameterCalls.has(original)) {
           throw new Error("identity-callable invocation was visited more than once");
         }
-        const call = AsCallExpression(updated);
+        const call = factory.ast.as.AsCallExpression(updated);
         const argument = call?.Arguments?.Nodes[0];
         if (argument === undefined || call?.Arguments?.Nodes.length !== 1) {
           throw new Error("planned identity-callable invocation lost its argument");
@@ -180,51 +160,48 @@ export function createRepresentationProjectionRewriter(
 }
 
 function directCallResult(
-  factory: NodeFactory,
-  call: NonNullable<ReturnType<typeof AsCallExpression>>,
+  factory: TargetFactory,
+  call: NonNullable<ReturnType<AstReader["as"]["AsCallExpression"]>>,
   argument: Node,
 ): Node {
   const target = call.Expression;
   if (target === undefined) {
     throw new Error("planned representation call lost its target");
   }
-  const sequence = requiredNode(NewBinaryExpression(
-    factory,
+  const sequence = requiredNode(factory.createBinaryExpression(
     undefined,
-    requiredNode(NewVoidExpression(factory, target)),
+    requiredNode(factory.createVoidExpression(target)),
     undefined,
-    NewToken(factory, KindCommaToken),
+    factory.createToken(KindCommaToken),
     argument,
   ));
-  return requiredNode(NewParenthesizedExpression(factory, sequence));
+  return requiredNode(factory.createParenthesizedExpression(sequence));
 }
 
 function updateOwnerCall(
   original: Node,
   updated: Node,
-  factory: NodeFactory,
+  factory: TargetFactory,
   specializations: readonly IdentityCallableSpecialization[],
   consumed: Map<Node, Set<number>>,
 ): Node {
-  const call = AsCallExpression(updated);
+  const call = factory.ast.as.AsCallExpression(updated);
   const arguments_ = call?.Arguments?.Nodes ?? [];
   const removed = new Set(specializations.map((entry) => entry.parameterIndex));
   if (
-    call === undefined ||
+    call?.Expression === undefined ||
     removed.size !== specializations.length ||
     [...removed].some((index) => arguments_[index] === undefined)
   ) {
     throw new Error("planned identity-callable owner call lost its argument shape");
   }
   recordIndexes(original, removed, consumed, "owner call");
-  return requiredNode(NodeFactory_UpdateCallExpression(
-    factory,
-    call,
+  return requiredNode(factory.updateCallExpression(
+    call.node,
     call.Expression,
     call.QuestionDotToken,
     call.TypeArguments,
-    NodeFactory_NewNodeList(
-      factory,
+    factory.createNodeList(
       arguments_.filter((_argument, index) => !removed.has(index)),
     ),
     call.Flags,
@@ -234,11 +211,11 @@ function updateOwnerCall(
 function updateOwner(
   original: Node,
   updated: Node,
-  factory: NodeFactory,
+  factory: TargetFactory,
   specializations: readonly IdentityCallableSpecialization[],
   consumed: Map<Node, Set<number>>,
 ): Node {
-  const parameters = sourceParameters(updated);
+  const parameters = sourceParameters(factory.ast, updated);
   const removed = new Set(specializations.map((entry) => entry.parameterIndex));
   if (
     removed.size !== specializations.length ||
@@ -246,19 +223,17 @@ function updateOwner(
   ) {
     throw new Error("planned identity-callable owner lost its parameter shape");
   }
-  const retained = NodeFactory_NewNodeList(
-    factory,
+  const retained = factory.createNodeList(
     parameters.filter((_parameter, index) => !removed.has(index)),
   );
   recordIndexes(original, removed, consumed, "owner");
-  if (IsFunctionDeclaration(updated)) {
-    const declaration = AsFunctionDeclaration(updated);
+  if (factory.ast.is.IsFunctionDeclaration(updated)) {
+    const declaration = factory.ast.as.AsFunctionDeclaration(updated);
     if (declaration === undefined) {
       throw new Error("planned identity-callable function projection failed");
     }
-    return requiredNode(NodeFactory_UpdateFunctionDeclaration(
-      factory,
-      declaration,
+    return requiredNode(factory.updateFunctionDeclaration(
+      declaration.node,
       declaration.modifiers,
       declaration.AsteriskToken,
       declaration.name,
@@ -269,14 +244,13 @@ function updateOwner(
       declaration.Body,
     ));
   }
-  if (IsMethodDeclaration(updated)) {
-    const method = AsMethodDeclaration(updated);
-    if (method === undefined) {
+  if (factory.ast.is.IsMethodDeclaration(updated)) {
+    const method = factory.ast.as.AsMethodDeclaration(updated);
+    if (method?.name === undefined) {
       throw new Error("planned identity-callable method projection failed");
     }
-    return requiredNode(NodeFactory_UpdateMethodDeclaration(
-      factory,
-      method,
+    return requiredNode(factory.updateMethodDeclaration(
+      method.node,
       method.modifiers,
       method.AsteriskToken,
       method.name,
@@ -291,11 +265,11 @@ function updateOwner(
   throw new Error("planned identity-callable owner changed declaration kind");
 }
 
-function sourceParameters(node: Node): readonly Node[] {
-  const declaration = IsFunctionDeclaration(node)
-    ? AsFunctionDeclaration(node)
-    : IsMethodDeclaration(node)
-    ? AsMethodDeclaration(node)
+function sourceParameters(ast: AstReader, node: Node): readonly Node[] {
+  const declaration = ast.is.IsFunctionDeclaration(node)
+    ? ast.as.AsFunctionDeclaration(node)
+    : ast.is.IsMethodDeclaration(node)
+    ? ast.as.AsMethodDeclaration(node)
     : undefined;
   return (declaration?.Parameters?.Nodes ?? []).filter(
     (parameter): parameter is Node => parameter !== undefined,
@@ -377,9 +351,10 @@ function requiredNode(node: Node | undefined): Node {
 }
 
 export function lowerRepresentationProjections(
+  syntax: TargetAst,
   sourceFile: SourceFile,
   plan: RepresentationProjectionPlan,
 ): RepresentationProjectionRewriteResult {
   const rewriter = createRepresentationProjectionRewriter(plan, sourceFile);
-  return rewriter.finish(transformTargetSourceFile(sourceFile, rewriter.rewrite));
+  return rewriter.finish(syntax.transform(sourceFile, rewriter.rewrite));
 }

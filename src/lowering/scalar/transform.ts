@@ -1,34 +1,12 @@
-import type {
-  Node,
-  SourceFile,
-} from "@tsonic/tsts";
+import type { TargetAst, AstReader, Node, SourceFile, TargetFactory, TargetRewrite } from "@tsoniclang/tsts";
 import {
-  AsClassDeclaration,
-  AsNewExpression,
-  AsPropertyAccessExpression,
   KindBigIntKeyword,
   KindBooleanKeyword,
   KindCommaToken,
   KindNumberKeyword,
   KindStringKeyword,
-  NewAsExpression,
-  NewBinaryExpression,
-  NewKeywordTypeNode,
-  NewNumericLiteral,
-  NewParenthesizedExpression,
-  NewToken,
-  NewVariableDeclaration,
-  NewVariableDeclarationList,
-  NewVariableStatement,
-  NewVoidExpression,
-  NodeFactory_NewNodeList,
   NodeFlagsConst,
-  transformTargetSourceFile,
-} from "@tsonic/tsts/target-ast";
-import type {
-  NodeFactory,
-  TargetAstRewrite,
-} from "@tsonic/tsts/target-ast";
+} from "@tsoniclang/tsts";
 
 import type {
   ScalarRepresentationPlan,
@@ -44,7 +22,7 @@ export interface ScalarRepresentationRewriteResult {
 }
 
 export interface ScalarRepresentationRewriter {
-  readonly rewrite: TargetAstRewrite;
+  readonly rewrite: TargetRewrite;
   finish(sourceFile: SourceFile): ScalarRepresentationRewriteResult;
 }
 
@@ -61,7 +39,7 @@ export function createScalarRepresentationRewriter(
     rewrite(
       original: Node,
       updated: Node,
-      factory: NodeFactory,
+      factory: TargetFactory,
     ): Node | undefined {
       if (finished) {
         throw new Error("scalar representation rewriter is already finished");
@@ -73,7 +51,7 @@ export function createScalarRepresentationRewriter(
         }
         consumedClassRewrites.add(original);
         if (classRewrite.kind === "declaration") {
-          const declaration = AsClassDeclaration(updated);
+          const declaration = factory.ast.as.AsClassDeclaration(updated);
           if (declaration?.name === undefined) {
             throw new Error("planned scalar class lost its declaration shape");
           }
@@ -91,7 +69,7 @@ export function createScalarRepresentationRewriter(
           return resultTypeNode(factory, resultType);
         }
         if (classRewrite.kind === "construction") {
-          const construction = AsNewExpression(updated);
+          const construction = factory.ast.as.AsNewExpression(updated);
           const target = construction?.Expression;
           const argument = construction?.Arguments?.Nodes[0];
           if (
@@ -104,7 +82,7 @@ export function createScalarRepresentationRewriter(
           }
           return projectScalarValue(factory, target, argument, resultType);
         }
-        const access = AsPropertyAccessExpression(updated);
+        const access = factory.ast.as.AsPropertyAccessExpression(updated);
         if (access?.Expression === undefined) {
           throw new Error("stored scalar projection lost its exact receiver");
         }
@@ -115,10 +93,10 @@ export function createScalarRepresentationRewriter(
         return updated;
       }
       consumeProjection(consumed, original);
-      const access = AsPropertyAccessExpression(updated);
+      const access = factory.ast.as.AsPropertyAccessExpression(updated);
       const construction = access?.Expression === undefined
         ? undefined
-        : AsNewExpression(access.Expression);
+        : factory.ast.as.AsNewExpression(access.Expression);
       const target = construction?.Expression;
       const argument = construction?.Arguments?.Nodes[0];
       if (
@@ -174,38 +152,37 @@ export function createScalarRepresentationRewriter(
 }
 
 function projectedStoredScalar(
-  factory: NodeFactory,
+  factory: TargetFactory,
   receiver: Node,
   resultType: ScalarProjectionResultType,
 ): Node {
   const projected = requiredNode(
-    NewAsExpression(factory, receiver, resultTypeNode(factory, resultType)),
+    factory.createAsExpression(receiver, resultTypeNode(factory, resultType)),
     "stored scalar projection type preservation",
   );
   return requiredNode(
-    NewParenthesizedExpression(factory, projected),
+    factory.createParenthesizedExpression(projected),
     "stored scalar projection precedence",
   );
 }
 
 function scalarClassSentinel(
-  factory: NodeFactory,
-  declaration: NonNullable<ReturnType<typeof AsClassDeclaration>>,
+  factory: TargetFactory,
+  declaration: NonNullable<ReturnType<AstReader["as"]["AsClassDeclaration"]>>,
 ): Node {
   if (declaration.name === undefined) {
     throw new Error("planned scalar class sentinel has no name");
   }
   const zero = requiredNode(
-    NewNumericLiteral(factory, "0", 0),
+    factory.createNumericLiteral("0", 0),
     "scalar class sentinel zero",
   );
   const initializer = requiredNode(
-    NewVoidExpression(factory, zero),
+    factory.createVoidExpression(zero),
     "scalar class sentinel initializer",
   );
   const variable = requiredNode(
-    NewVariableDeclaration(
-      factory,
+    factory.createVariableDeclaration(
       declaration.name,
       undefined,
       undefined,
@@ -214,15 +191,14 @@ function scalarClassSentinel(
     "scalar class sentinel declaration",
   );
   const declarations = requiredNode(
-    NewVariableDeclarationList(
-      factory,
-      NodeFactory_NewNodeList(factory, [variable]),
+    factory.createVariableDeclarationList(
+      factory.createNodeList([variable]),
       NodeFlagsConst,
     ),
     "scalar class sentinel declaration list",
   );
   return requiredNode(
-    NewVariableStatement(factory, declaration.modifiers, declarations),
+    factory.createVariableStatement(declaration.modifiers, declarations),
     "scalar class sentinel statement",
   );
 }
@@ -235,11 +211,12 @@ function consumeProjection(consumed: Set<Node>, original: Node): void {
 }
 
 export function lowerScalarRepresentations(
+  syntax: TargetAst,
   sourceFile: SourceFile,
   plan: ScalarRepresentationPlan,
 ): ScalarRepresentationRewriteResult {
   const rewriter = createScalarRepresentationRewriter(plan, sourceFile);
-  const transformed = transformTargetSourceFile(
+  const transformed = syntax.transform(
     sourceFile,
     rewriter.rewrite,
   );
@@ -247,41 +224,40 @@ export function lowerScalarRepresentations(
 }
 
 function projectScalarValue(
-  factory: NodeFactory,
+  factory: TargetFactory,
   constructorTarget: Node,
   argument: Node,
   resultType: ScalarProjectionResultType,
 ): Node {
   const sequence = requiredNode(
-    NewBinaryExpression(
-      factory,
+    factory.createBinaryExpression(
       undefined,
       requiredNode(
-        NewVoidExpression(factory, constructorTarget),
+        factory.createVoidExpression(constructorTarget),
         "scalar constructor-target evaluation",
       ),
       undefined,
-      NewToken(factory, KindCommaToken),
+      factory.createToken(KindCommaToken),
       argument,
     ),
     "scalar construction evaluation sequence",
   );
   const parenthesized = requiredNode(
-    NewParenthesizedExpression(factory, sequence),
+    factory.createParenthesizedExpression(sequence),
     "scalar construction evaluation parentheses",
   );
   const projected = requiredNode(
-    NewAsExpression(factory, parenthesized, resultTypeNode(factory, resultType)),
+    factory.createAsExpression(parenthesized, resultTypeNode(factory, resultType)),
     "scalar projection type preservation",
   );
   return requiredNode(
-    NewParenthesizedExpression(factory, projected),
+    factory.createParenthesizedExpression(projected),
     "scalar projection use-site precedence",
   );
 }
 
 function resultTypeNode(
-  factory: NodeFactory,
+  factory: TargetFactory,
   resultType: ScalarProjectionResultType,
 ): Node {
   if (resultType.kind === "authored") {
@@ -295,7 +271,7 @@ function resultTypeNode(
     ? KindBooleanKeyword
     : KindBigIntKeyword;
   return requiredNode(
-    NewKeywordTypeNode(factory, kind),
+    factory.createKeywordTypeNode(kind),
     "scalar projection primitive type",
   );
 }

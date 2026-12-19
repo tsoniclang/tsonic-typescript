@@ -1,9 +1,6 @@
-import {
-  pointerOperationFactKey,
-  type Node,
-} from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
+import { KindCallExpression, pointerOperationFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
-import { KindCallExpression } from "@tsonic/tsts/target-ast";
 
 import type { SourceIdentityResolver } from "../occurrence.js";
 import type { TypeScriptPointerFlowProfile } from "../profile.js";

@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, relative, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { encodeTargetSourceFileForPrinting } from "@tsonic/tsts/target-ast";
 import { encodePrinterRequest, decodePrinterResponse } from "../dist/print/ast-printer.js";
 import { memoryFixture, memoryPrelude } from "../dist/lowering/pointer/memory/memory.test-support.js";
 import { prepareTypeScriptLowering } from "../dist/lowering/transform.js";
@@ -48,7 +47,7 @@ for (const order of ["little", "big"]) for (const optimize of [false, true]) {
   prepared.transaction.finish();
   assert.equal(lowered.reduce((sum, result) => sum + countCallsNamed(fixture.source, result.sourceFile, "referenceLayout"), 0), 1);
   const printed = spawnSync(printer, [...printerArguments, "-cwd", folder], {
-    input: encodePrinterRequest(lowered.map(result => encodeTargetSourceFileForPrinting(result.sourceFile))),
+    input: encodePrinterRequest(lowered.map(result => prepared.transaction.syntax.encode(result.sourceFile))),
     maxBuffer: 2 * 1024 * 1024, timeout: 30000,
   });
   assert.equal(printed.error, undefined);

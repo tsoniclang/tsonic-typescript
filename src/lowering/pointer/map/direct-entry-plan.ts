@@ -1,23 +1,4 @@
-import type { Node } from "@tsonic/tsts";
-import {
-  AsCallExpression,
-  AsIfStatement,
-  AsMethodDeclaration,
-  AsParameterDeclaration,
-  AsVariableDeclaration,
-  AsVariableDeclarationList,
-  AsVariableStatement,
-  IsArrayTypeNode,
-  IsBlock,
-  IsCallExpression,
-  IsClassDeclaration,
-  IsIdentifier,
-  IsIfStatement,
-  IsMethodDeclaration,
-  IsVariableDeclaration,
-  IsVariableDeclarationList,
-  IsVariableStatement,
-} from "@tsonic/tsts/target-ast";
+import type { AstReader, Node } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 export type DirectEntryMethodRole =
@@ -208,7 +189,7 @@ function exactStoreShape(
   readonly nilGuard: Node;
 } | undefined {
   const statements = methodStatements(source, method);
-  const variableStatements = statements.filter(IsVariableStatement);
+  const variableStatements = statements.filter(source.ast.is.IsVariableStatement);
   if (statements.length !== 8 || variableStatements.length !== 4) {
     return undefined;
   }
@@ -224,12 +205,12 @@ function exactStoreShape(
     return undefined;
   }
   const nilGuard = statements[1];
-  const parsedGuard = nilGuard === undefined || !IsIfStatement(nilGuard)
+  const parsedGuard = nilGuard === undefined || !source.ast.is.IsIfStatement(nilGuard)
     ? undefined
-    : AsIfStatement(nilGuard);
-  const entryDeclaration = soleVariableDeclaration(entryStatement);
+    : source.ast.as.AsIfStatement(nilGuard);
+  const entryDeclaration = soleVariableDeclaration(source.ast, entryStatement);
   const entryName = identifierName(source, source.ast.name(entryDeclaration));
-  const storageDeclaration = soleVariableDeclaration(storageStatement);
+  const storageDeclaration = soleVariableDeclaration(source.ast, storageStatement);
   const storageName = identifierName(source, source.ast.name(storageDeclaration));
   if (
     nilGuard === undefined ||
@@ -261,8 +242,8 @@ function exactCallBinding(
     : soleVariableStatement(source, declaration);
   const statements = methodStatements(source, method);
   return declaration !== undefined &&
-      IsVariableDeclaration(declaration) &&
-      AsVariableDeclaration(declaration)?.Initializer === call &&
+      source.ast.is.IsVariableDeclaration(declaration) &&
+      source.ast.as.AsVariableDeclaration(declaration)?.Initializer === call &&
       statement === statements[0]
     ? identifierName(source, source.ast.name(declaration))
     : undefined;
@@ -280,7 +261,7 @@ function exactCopyMethodName(
   }
   const declarations = new Set<Node>();
   visit(source, storeMethod, (node) => {
-    const call = IsCallExpression(node) ? AsCallExpression(node) : undefined;
+    const call = source.ast.is.IsCallExpression(node) ? source.ast.as.AsCallExpression(node) : undefined;
     const argument = call?.Arguments?.Nodes[0];
     const declaration = source.navigation.declarationFor(call?.Expression);
     if (
@@ -291,7 +272,7 @@ function exactCopyMethodName(
       declaration === undefined ||
       excluded.has(declaration) ||
       source.ast.parent(declaration) !== classDeclaration ||
-      !IsMethodDeclaration(declaration) ||
+      !source.ast.is.IsMethodDeclaration(declaration) ||
       !source.ast.hasModifierKind(declaration, "private") ||
       !source.ast.hasModifierKind(declaration, "static") ||
       source.ast.parameters(declaration).length !== 1
@@ -312,7 +293,7 @@ function exactKeysMethod(
   const methods = new Set<Node>();
   for (const reference of source.navigation.referencesToDeclaration(storageParameter)) {
     const method = containingMethod(source, reference);
-    const parsed = method === undefined ? undefined : AsMethodDeclaration(method);
+    const parsed = method === undefined ? undefined : source.ast.as.AsMethodDeclaration(method);
     if (
       method !== undefined &&
       parsed !== undefined &&
@@ -321,7 +302,7 @@ function exactKeysMethod(
       !source.ast.hasModifierKind(method, "static") &&
       source.ast.parameters(method).length === 0 &&
       parsed.Type !== undefined &&
-      IsArrayTypeNode(parsed.Type)
+      source.ast.is.IsArrayTypeNode(parsed.Type)
     ) {
       methods.add(method);
     }
@@ -330,8 +311,8 @@ function exactKeysMethod(
 }
 
 function methodStatements(source: TargetSourceProgram, method: Node): readonly Node[] {
-  const body = AsMethodDeclaration(method)?.Body;
-  return body !== undefined && IsBlock(body)
+  const body = source.ast.as.AsMethodDeclaration(method)?.Body;
+  return body !== undefined && source.ast.is.IsBlock(body)
     ? source.ast.statements(body).filter((statement): statement is Node =>
         statement !== undefined
       )
@@ -344,7 +325,7 @@ function soleParameterName(
 ): string | undefined {
   const parameters = source.ast.parameters(method);
   return parameters.length === 1
-    ? identifierName(source, AsParameterDeclaration(parameters[0])?.name)
+    ? identifierName(source, source.ast.as.AsParameterDeclaration(parameters[0])?.name)
     : undefined;
 }
 
@@ -356,19 +337,19 @@ function soleVariableStatement(
   const statement = list === undefined ? undefined : source.ast.parent(list);
   return list !== undefined &&
       statement !== undefined &&
-      IsVariableDeclarationList(list) &&
-      AsVariableDeclarationList(list)?.Declarations?.Nodes.length === 1 &&
-      IsVariableStatement(statement)
+      source.ast.is.IsVariableDeclarationList(list) &&
+      source.ast.as.AsVariableDeclarationList(list)?.Declarations?.Nodes.length === 1 &&
+      source.ast.is.IsVariableStatement(statement)
     ? statement
     : undefined;
 }
 
-function soleVariableDeclaration(statement: Node): Node | undefined {
-  const list = IsVariableStatement(statement)
-    ? AsVariableStatement(statement)?.DeclarationList
+function soleVariableDeclaration(ast: AstReader, statement: Node): Node | undefined {
+  const list = ast.is.IsVariableStatement(statement)
+    ? ast.as.AsVariableStatement(statement)?.DeclarationList
     : undefined;
-  const declarations = list !== undefined && IsVariableDeclarationList(list)
-    ? AsVariableDeclarationList(list)?.Declarations?.Nodes ?? []
+  const declarations = list !== undefined && ast.is.IsVariableDeclarationList(list)
+    ? ast.as.AsVariableDeclarationList(list)?.Declarations?.Nodes ?? []
     : [];
   return declarations.length === 1 ? declarations[0] : undefined;
 }
@@ -380,16 +361,16 @@ function callsToDeclaration(
   const calls: Node[] = [];
   for (const reference of source.navigation.referencesToDeclaration(declaration)) {
     const parent = source.ast.parent(reference);
-    const direct = parent !== undefined && IsCallExpression(parent) &&
-        AsCallExpression(parent)?.Expression === reference
+    const direct = parent !== undefined && source.ast.is.IsCallExpression(parent) &&
+        source.ast.as.AsCallExpression(parent)?.Expression === reference
       ? parent
       : undefined;
     const access = direct === undefined ? parent : reference;
     const call = direct ?? (access === undefined ? undefined : source.ast.parent(access));
     if (
       call !== undefined &&
-      IsCallExpression(call) &&
-      AsCallExpression(call)?.Expression === access
+      source.ast.is.IsCallExpression(call) &&
+      source.ast.as.AsCallExpression(call)?.Expression === access
     ) {
       calls.push(call);
     }
@@ -402,8 +383,8 @@ function containingMethod(
   node: Node,
 ): Node | undefined {
   let current = source.ast.parent(node);
-  while (current !== undefined && !IsClassDeclaration(current)) {
-    if (IsMethodDeclaration(current)) {
+  while (current !== undefined && !source.ast.is.IsClassDeclaration(current)) {
+    if (source.ast.is.IsMethodDeclaration(current)) {
       return current;
     }
     current = source.ast.parent(current);
@@ -449,5 +430,5 @@ function identifierName(
   source: TargetSourceProgram,
   node: Node | undefined,
 ): string | undefined {
-  return node !== undefined && IsIdentifier(node) ? source.ast.text(node) : undefined;
+  return node !== undefined && source.ast.is.IsIdentifier(node) ? source.ast.text(node) : undefined;
 }

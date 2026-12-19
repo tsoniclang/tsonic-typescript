@@ -1,18 +1,4 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  AsClassDeclaration,
-  AsParameterDeclaration,
-  AsPropertyDeclaration,
-  IsBlock,
-  IsClassStaticBlockDeclaration,
-  IsConstructorDeclaration,
-  IsDecorator,
-  IsGetAccessorDeclaration,
-  IsIdentifier,
-  IsMethodDeclaration,
-  IsPropertyDeclaration,
-  IsSetAccessorDeclaration,
-} from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { TargetProgramIndex } from "../program-index.js";
@@ -43,11 +29,11 @@ export function planDirectObjectReplacement(
   classDeclaration: Node,
   storeCalls: readonly Node[],
 ): DirectObjectReplacement | undefined {
-  const classNode = AsClassDeclaration(classDeclaration);
+  const classNode = source.ast.as.AsClassDeclaration(classDeclaration);
   const sourceFile = source.ast.getSourceFile(classDeclaration);
   if (
     classNode?.name === undefined ||
-    !IsIdentifier(classNode.name) ||
+    !source.ast.is.IsIdentifier(classNode.name) ||
     sourceFile === undefined ||
     source.ast.isDeclarationFile(sourceFile) ||
     storeCalls.length === 0 ||
@@ -65,11 +51,11 @@ export function planDirectObjectReplacement(
     return undefined;
   }
   for (const member of members) {
-    if (member === undefined || IsConstructorDeclaration(member)) {
+    if (member === undefined || source.ast.is.IsConstructorDeclaration(member)) {
       continue;
     }
     const name = source.ast.name(member);
-    if (name === undefined || !IsIdentifier(name)) {
+    if (name === undefined || !source.ast.is.IsIdentifier(name)) {
       return undefined;
     }
   }
@@ -102,7 +88,7 @@ export function directConstructorFields(
   }
   const members = source.ast.members(classDeclaration);
   const constructors = members.filter((member) =>
-    member !== undefined && IsConstructorDeclaration(member)
+    member !== undefined && source.ast.is.IsConstructorDeclaration(member)
   );
   const constructorDeclaration = constructors.length === 1
     ? constructors[0]
@@ -111,7 +97,7 @@ export function directConstructorFields(
   const body = source.ast.body(constructorDeclaration);
   if (
     body === undefined ||
-    !IsBlock(body) ||
+    !source.ast.is.IsBlock(body) ||
     source.ast.statements(body).length !== 0
   ) {
     return undefined;
@@ -130,10 +116,10 @@ function replacementFields(
   const fields: DirectObjectReplacementField[] = [];
   for (const declaration of source.ast.parameters(constructorDeclaration)) {
     if (declaration === undefined) return undefined;
-    const parameter = AsParameterDeclaration(declaration);
+    const parameter = source.ast.as.AsParameterDeclaration(declaration);
     if (
       parameter === undefined ||
-      !IsIdentifier(parameter.name) ||
+      !source.ast.is.IsIdentifier(parameter.name) ||
       parameter.Type === undefined ||
       parameter.Initializer !== undefined ||
       parameter.DotDotDotToken !== undefined ||
@@ -163,14 +149,14 @@ function classMembersAreReplaceable(
     if (member === undefined || hasDecorator(source, member)) {
       return false;
     }
-    if (IsConstructorDeclaration(member)) {
+    if (source.ast.is.IsConstructorDeclaration(member)) {
       continue;
     }
-    if (IsClassStaticBlockDeclaration(member)) {
+    if (source.ast.is.IsClassStaticBlockDeclaration(member)) {
       return false;
     }
-    if (IsPropertyDeclaration(member)) {
-      const property = AsPropertyDeclaration(member);
+    if (source.ast.is.IsPropertyDeclaration(member)) {
+      const property = source.ast.as.AsPropertyDeclaration(member);
       if (property === undefined || !source.ast.hasModifierKind(member, "readonly")) {
         return false;
       }
@@ -180,8 +166,8 @@ function classMembersAreReplaceable(
       }
       if (
         !source.ast.hasModifierKind(member, "static") ||
-        !IsIdentifier(property.name) ||
-        !IsIdentifier(property.Initializer) ||
+        !source.ast.is.IsIdentifier(property.name) ||
+        !source.ast.is.IsIdentifier(property.Initializer) ||
         program.hasBindingWrite(member)
       ) return false;
       const selected = source.navigation.sourceReferenceFor(property.Initializer);
@@ -194,9 +180,9 @@ function classMembersAreReplaceable(
       continue;
     }
     if (
-      IsGetAccessorDeclaration(member) ||
-      IsSetAccessorDeclaration(member) ||
-      !IsMethodDeclaration(member)
+      source.ast.is.IsGetAccessorDeclaration(member) ||
+      source.ast.is.IsSetAccessorDeclaration(member) ||
+      !source.ast.is.IsMethodDeclaration(member)
     ) {
       return false;
     }
@@ -211,7 +197,7 @@ function classTypeParameterNames(
   const names: string[] = [];
   for (const parameter of typeParameters ?? []) {
     const name = source.ast.name(parameter);
-    if (parameter === undefined || name === undefined || !IsIdentifier(name)) {
+    if (parameter === undefined || name === undefined || !source.ast.is.IsIdentifier(name)) {
       return undefined;
     }
     names.push(source.ast.text(name));
@@ -256,5 +242,5 @@ function classIsHeritageTarget(
 }
 
 function hasDecorator(source: TargetSourceProgram, node: Node): boolean {
-  return source.ast.modifiers(node).some((modifier) => IsDecorator(modifier));
+  return source.ast.modifiers(node).some((modifier) => source.ast.is.IsDecorator(modifier));
 }

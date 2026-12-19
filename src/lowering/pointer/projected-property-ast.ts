@@ -1,46 +1,12 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import type { TargetSourceProgram } from "@tsonic/target-api/source";
+import { replaceStatements, type FileSyntax } from "../file-statements.js";
+import type { AstReader, Node, TargetFactory } from "@tsoniclang/tsts";
 import {
-  AsCallExpression,
-  AsElementAccessExpression,
-  AsPropertyAccessExpression,
-  AsSourceFile,
-  IsCallExpression,
-  IsElementAccessExpression,
-  IsImportDeclaration,
-  IsPropertyAccessExpression,
   KindEqualsToken,
   KindKeyOfKeyword,
   KindObjectKeyword,
   KindThisKeyword,
-  NewBinaryExpression,
-  NewBlock,
-  NewCallExpression,
-  NewClassDeclaration,
-  NewConstructorDeclaration,
-  NewElementAccessExpression,
-  NewExpressionStatement,
-  NewFunctionTypeNode,
-  NewGetAccessorDeclaration,
-  NewIdentifier,
-  NewIndexedAccessTypeNode,
-  NewKeywordExpression,
-  NewKeywordTypeNode,
-  NewNewExpression,
-  NewParameterDeclaration,
-  NewPropertyAccessExpression,
-  NewPropertyDeclaration,
-  NewReturnStatement,
-  NewSetAccessorDeclaration,
-  NewStringLiteral,
-  NewToken,
-  NewTypeOperatorNode,
-  NewTypeParameterDeclaration,
-  NewTypeReferenceNode,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateSourceFile,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+} from "@tsoniclang/tsts";
+import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { FinalNodeLookup } from "../final-nodes.js";
 import type { GeneratedBindingName } from "../generated-names.js";
@@ -61,7 +27,7 @@ const valueProperty = "value";
 
 export function lowerProjectedPropertyLocation(
   source: TargetSourceProgram,
-  factory: NodeFactory,
+  factory: TargetFactory,
   fusion: ProjectedPropertyLocationFusion,
   updated: Node,
   plan: PointerLoweringPlan,
@@ -73,7 +39,7 @@ export function lowerProjectedPropertyLocation(
       "projected-property fusion has no collision-safe class name",
     );
   }
-  const call = IsCallExpression(updated) ? AsCallExpression(updated) : undefined;
+  const call = factory.ast.is.IsCallExpression(updated) ? factory.ast.as.AsCallExpression(updated) : undefined;
   if (call === undefined) {
     throw new PointerLoweringError(
       "projected-property fusion lost its exact call expression",
@@ -106,11 +72,10 @@ export function lowerProjectedPropertyLocation(
     storage,
   );
   return requiredNode(
-    NewNewExpression(
-      factory,
+    factory.createNewExpression(
       identifier(factory, helperName.text),
       undefined,
-      NodeFactory_NewNodeList(factory, [
+      factory.createNodeList([
         owner,
         key,
         requiredElement(projectionArguments, 1),
@@ -122,41 +87,30 @@ export function lowerProjectedPropertyLocation(
 }
 
 export function insertProjectedPropertyLocationClass(
-  factory: NodeFactory,
-  sourceFile: SourceFile,
+  factory: TargetFactory,
+  sourceFile: FileSyntax,
   className: GeneratedBindingName,
-): SourceFile {
+): FileSyntax {
   const statements = [...(sourceFile.Statements?.Nodes ?? [])];
-  const insertionIndex = statementInsertionIndex(statements);
+  const insertionIndex = statementInsertionIndex(factory.ast, statements);
   statements.splice(
     insertionIndex,
     0,
     projectedPropertyLocationClass(factory, className),
   );
-  const updated = AsSourceFile(NodeFactory_UpdateSourceFile(
-    factory,
-    sourceFile,
-    NodeFactory_NewNodeList(factory, statements),
-    sourceFile.EndOfFileToken,
-  ));
-  if (updated === undefined) {
-    throw new PointerLoweringError(
-      "projected-property class could not be inserted",
-    );
-  }
-  return updated;
+  return replaceStatements(factory, sourceFile, statements);
 }
 
 function projectedPropertyLocationClass(
-  factory: NodeFactory,
+  factory: TargetFactory,
   className: GeneratedBindingName,
 ): Node {
-  const typeParameters = NodeFactory_NewNodeList(factory, [
+  const typeParameters = factory.createNodeList([
     typeParameter(
       factory,
       objectTypeParameter,
       requiredNode(
-        NewKeywordTypeNode(factory, KindObjectKeyword),
+        factory.createKeywordTypeNode(KindObjectKeyword),
         "projected-property object constraint",
       ),
     ),
@@ -164,8 +118,7 @@ function projectedPropertyLocationClass(
       factory,
       keyTypeParameter,
       requiredNode(
-        NewTypeOperatorNode(
-          factory,
+        factory.createTypeOperatorNode(
           KindKeyOfKeyword,
           objectType(factory),
         ),
@@ -192,19 +145,18 @@ function projectedPropertyLocationClass(
     setValueDeclaration(factory),
   ];
   return requiredNode(
-    NewClassDeclaration(
-      factory,
+    factory.createClassDeclaration(
       undefined,
       identifier(factory, className.text),
       typeParameters,
       undefined,
-      NodeFactory_NewNodeList(factory, members),
+      factory.createNodeList(members),
     ),
     "projected-property class",
   );
 }
 
-function constructorDeclaration(factory: NodeFactory): Node {
+function constructorDeclaration(factory: TargetFactory): Node {
   const parameters = [
     parameter(factory, storageIdentityProperty, objectType(factory)),
     parameter(factory, storageKeyProperty, keyType(factory)),
@@ -242,11 +194,10 @@ function constructorDeclaration(factory: NodeFactory): Node {
     );
   });
   return requiredNode(
-    NewConstructorDeclaration(
-      factory,
+    factory.createConstructorDeclaration(
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, parameters),
+      factory.createNodeList(parameters),
       undefined,
       undefined,
       block(factory, assignments, "projected-property constructor body"),
@@ -255,7 +206,7 @@ function constructorDeclaration(factory: NodeFactory): Node {
   );
 }
 
-function getValueDeclaration(factory: NodeFactory): Node {
+function getValueDeclaration(factory: TargetFactory): Node {
   const sourceValue = elementAccess(
     factory,
     thisProperty(factory, storageIdentityProperty),
@@ -267,17 +218,16 @@ function getValueDeclaration(factory: NodeFactory): Node {
     [sourceValue],
   );
   return requiredNode(
-    NewGetAccessorDeclaration(
-      factory,
+    factory.createGetAccessorDeclaration(
       undefined,
       identifier(factory, valueProperty),
       undefined,
-      NodeFactory_NewNodeList(factory, []),
+      factory.createNodeList([]),
       targetType(factory),
       undefined,
       block(
         factory,
-        [requiredNode(NewReturnStatement(factory, converted), "projected-property return")],
+        [requiredNode(factory.createReturnStatement(converted), "projected-property return")],
         "projected-property getter body",
       ),
     ),
@@ -285,7 +235,7 @@ function getValueDeclaration(factory: NodeFactory): Node {
   );
 }
 
-function setValueDeclaration(factory: NodeFactory): Node {
+function setValueDeclaration(factory: TargetFactory): Node {
   const target = elementAccess(
     factory,
     thisProperty(factory, storageIdentityProperty),
@@ -297,12 +247,11 @@ function setValueDeclaration(factory: NodeFactory): Node {
     [identifier(factory, valueProperty)],
   );
   return requiredNode(
-    NewSetAccessorDeclaration(
-      factory,
+    factory.createSetAccessorDeclaration(
       undefined,
       identifier(factory, valueProperty),
       undefined,
-      NodeFactory_NewNodeList(factory, [
+      factory.createNodeList([
         parameter(factory, valueProperty, targetType(factory)),
       ]),
       undefined,
@@ -323,13 +272,13 @@ function setValueDeclaration(factory: NodeFactory): Node {
 
 function storageOwnerAndKey(
   source: TargetSourceProgram,
-  factory: NodeFactory,
+  factory: TargetFactory,
   fusion: ProjectedPropertyLocationFusion,
   storage: Node,
 ): { readonly owner: Node; readonly key: Node } {
   const original = fusion.address.storageExpression;
-  const property = IsPropertyAccessExpression(storage)
-    ? AsPropertyAccessExpression(storage)
+  const property = factory.ast.is.IsPropertyAccessExpression(storage)
+    ? factory.ast.as.AsPropertyAccessExpression(storage)
     : undefined;
   if (property !== undefined) {
     const originalProperty = source.ast.as.AsPropertyAccessExpression(original);
@@ -345,13 +294,13 @@ function storageOwnerAndKey(
     return Object.freeze({
       owner: property.Expression,
       key: requiredNode(
-        NewStringLiteral(factory, source.ast.text(originalProperty.name), 0),
+        factory.createStringLiteral(source.ast.text(originalProperty.name), 0),
         "projected-property name",
       ),
     });
   }
-  const element = IsElementAccessExpression(storage)
-    ? AsElementAccessExpression(storage)
+  const element = factory.ast.is.IsElementAccessExpression(storage)
+    ? factory.ast.as.AsElementAccessExpression(storage)
     : undefined;
   if (element !== undefined) {
     if (
@@ -373,10 +322,10 @@ function storageOwnerAndKey(
   );
 }
 
-function statementInsertionIndex(statements: readonly (Node | undefined)[]): number {
+function statementInsertionIndex(ast: AstReader, statements: readonly (Node | undefined)[]): number {
   let insertionIndex = 0;
   for (let index = 0; index < statements.length; index += 1) {
-    if (IsImportDeclaration(statements[index])) {
+    if (ast.is.IsImportDeclaration(statements[index])) {
       insertionIndex = index + 1;
     }
   }
@@ -384,13 +333,12 @@ function statementInsertionIndex(statements: readonly (Node | undefined)[]): num
 }
 
 function propertyDeclaration(
-  factory: NodeFactory,
+  factory: TargetFactory,
   name: string,
   type: Node,
 ): Node {
   return requiredNode(
-    NewPropertyDeclaration(
-      factory,
+    factory.createPropertyDeclaration(
       undefined,
       identifier(factory, name),
       undefined,
@@ -401,10 +349,9 @@ function propertyDeclaration(
   );
 }
 
-function typeParameter(factory: NodeFactory, name: string, constraint?: Node): Node {
+function typeParameter(factory: TargetFactory, name: string, constraint?: Node): Node {
   return requiredNode(
-    NewTypeParameterDeclaration(
-      factory,
+    factory.createTypeParameterDeclaration(
       undefined,
       identifier(factory, name),
       constraint,
@@ -415,22 +362,20 @@ function typeParameter(factory: NodeFactory, name: string, constraint?: Node): N
   );
 }
 
-function functionType(factory: NodeFactory, input: Node, output: Node): Node {
+function functionType(factory: TargetFactory, input: Node, output: Node): Node {
   return requiredNode(
-    NewFunctionTypeNode(
-      factory,
+    factory.createFunctionTypeNode(
       undefined,
-      NodeFactory_NewNodeList(factory, [parameter(factory, valueProperty, input)]),
+      factory.createNodeList([parameter(factory, valueProperty, input)]),
       output,
     ),
     "projected-property converter type",
   );
 }
 
-function parameter(factory: NodeFactory, name: string, type: Node): Node {
+function parameter(factory: TargetFactory, name: string, type: Node): Node {
   return requiredNode(
-    NewParameterDeclaration(
-      factory,
+    factory.createParameterDeclaration(
       undefined,
       undefined,
       identifier(factory, name),
@@ -442,29 +387,28 @@ function parameter(factory: NodeFactory, name: string, type: Node): Node {
   );
 }
 
-function typeReference(factory: NodeFactory, name: string): Node {
+function typeReference(factory: TargetFactory, name: string): Node {
   return requiredNode(
-    NewTypeReferenceNode(factory, identifier(factory, name), undefined),
+    factory.createTypeReferenceNode(identifier(factory, name), undefined),
     `projected-property type ${name}`,
   );
 }
 
-function objectType(factory: NodeFactory): Node {
+function objectType(factory: TargetFactory): Node {
   return typeReference(factory, objectTypeParameter);
 }
 
-function keyType(factory: NodeFactory): Node {
+function keyType(factory: TargetFactory): Node {
   return typeReference(factory, keyTypeParameter);
 }
 
-function targetType(factory: NodeFactory): Node {
+function targetType(factory: TargetFactory): Node {
   return typeReference(factory, targetTypeParameter);
 }
 
-function sourceValueType(factory: NodeFactory): Node {
+function sourceValueType(factory: TargetFactory): Node {
   return requiredNode(
-    NewIndexedAccessTypeNode(
-      factory,
+    factory.createIndexedAccessTypeNode(
       objectType(factory),
       keyType(factory),
     ),
@@ -472,12 +416,11 @@ function sourceValueType(factory: NodeFactory): Node {
   );
 }
 
-function thisProperty(factory: NodeFactory, name: string): Node {
+function thisProperty(factory: TargetFactory, name: string): Node {
   return requiredNode(
-    NewPropertyAccessExpression(
-      factory,
+    factory.createPropertyAccessExpression(
       requiredNode(
-        NewKeywordExpression(factory, KindThisKeyword),
+        factory.createKeywordExpression(KindThisKeyword),
         "projected-property this expression",
       ),
       undefined,
@@ -488,21 +431,20 @@ function thisProperty(factory: NodeFactory, name: string): Node {
   );
 }
 
-function elementAccess(factory: NodeFactory, owner: Node, key: Node): Node {
+function elementAccess(factory: TargetFactory, owner: Node, key: Node): Node {
   return requiredNode(
-    NewElementAccessExpression(factory, owner, undefined, key, 0),
+    factory.createElementAccessExpression(owner, undefined, key, 0),
     "projected-property element access",
   );
 }
 
-function assignment(factory: NodeFactory, left: Node, right: Node): Node {
+function assignment(factory: TargetFactory, left: Node, right: Node): Node {
   return requiredNode(
-    NewBinaryExpression(
-      factory,
+    factory.createBinaryExpression(
       undefined,
       left,
       undefined,
-      NewToken(factory, KindEqualsToken),
+      factory.createToken(KindEqualsToken),
       right,
     ),
     "projected-property assignment",
@@ -510,21 +452,20 @@ function assignment(factory: NodeFactory, left: Node, right: Node): Node {
 }
 
 function expressionStatement(
-  factory: NodeFactory,
+  factory: TargetFactory,
   expression: Node,
   subject: string,
 ): Node {
-  return requiredNode(NewExpressionStatement(factory, expression), subject);
+  return requiredNode(factory.createExpressionStatement(expression), subject);
 }
 
-function call(factory: NodeFactory, target: Node, arguments_: readonly Node[]): Node {
+function call(factory: TargetFactory, target: Node, arguments_: readonly Node[]): Node {
   return requiredNode(
-    NewCallExpression(
-      factory,
+    factory.createCallExpression(
       target,
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, [...arguments_]),
+      factory.createNodeList([...arguments_]),
       0,
     ),
     "projected-property converter call",
@@ -532,19 +473,19 @@ function call(factory: NodeFactory, target: Node, arguments_: readonly Node[]): 
 }
 
 function block(
-  factory: NodeFactory,
+  factory: TargetFactory,
   statements: readonly Node[],
   subject: string,
 ): Node {
   return requiredNode(
-    NewBlock(factory, NodeFactory_NewNodeList(factory, [...statements]), true),
+    factory.createBlock(factory.createNodeList([...statements]), true),
     subject,
   );
 }
 
-function identifier(factory: NodeFactory, text: string): Node {
+function identifier(factory: TargetFactory, text: string): Node {
   return requiredNode(
-    NewIdentifier(factory, text),
+    factory.createIdentifier(text),
     `projected-property identifier ${text}`,
   );
 }

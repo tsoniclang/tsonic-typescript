@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { PointerOperationFact } from "@tsoniclang/tsts";
 import {
-  createCompilerSessionFromFiles,
+  checkProject,
   pointerOperationFactKey,
   transpileModule,
-} from "@tsonic/tsts";
-import type { PointerOperationFact } from "@tsonic/tsts";
+} from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,
@@ -32,14 +32,14 @@ export const result = loadPointer(pointer) + 1;
   );
   assertRepresentations(snapshot, snapshotPlan, "direct-snapshot");
   assert.equal(
-    snapshot.source.ast.kindName(variableDeclarationNamed(
-      snapshot.source,
+    snapshotOutput.syntax.ast.kindName(variableDeclarationNamed(
+      snapshotOutput.syntax,
       snapshotOutput.sourceFile,
       "pointer",
     ).Initializer),
     "KindNumericLiteral",
   );
-  assertMarkersRemoved(snapshot, snapshotOutput.sourceFile);
+  assertMarkersRemoved(snapshotOutput);
 
   const mutable = checkedPointerFixture(`
 import type { Pointer } from "./markers.js";
@@ -57,14 +57,14 @@ export const result = loadPointer(pointer) + 1;
   );
   assertRepresentations(mutable, mutablePlan, "mutable-cell");
   assert.equal(
-    mutable.source.ast.kindName(variableDeclarationNamed(
-      mutable.source,
+    mutableOutput.syntax.ast.kindName(variableDeclarationNamed(
+      mutableOutput.syntax,
       mutableOutput.sourceFile,
       "pointer",
     ).Initializer),
     "KindObjectLiteralExpression",
   );
-  assertMarkersRemoved(mutable, mutableOutput.sourceFile);
+  assertMarkersRemoved(mutableOutput);
 
   const directObject = checkedPointerFixture(`
 import type { Pointer } from "./markers.js";
@@ -81,14 +81,14 @@ export const result = loadPointer(pointer).value + 1;
   );
   assertRepresentations(directObject, objectPlan, "direct-object");
   assert.equal(
-    directObject.source.ast.kindName(variableDeclarationNamed(
-      directObject.source,
+    objectOutput.syntax.ast.kindName(variableDeclarationNamed(
+      objectOutput.syntax,
       objectOutput.sourceFile,
       "pointer",
     ).Initializer),
     "KindNewExpression",
   );
-  assertMarkersRemoved(directObject, objectOutput.sourceFile);
+  assertMarkersRemoved(objectOutput);
 });
 
 test("retains hash, provider bind, and projection with exact runtime shapes", () => {
@@ -123,10 +123,10 @@ export const result = hashPointer(projected);
     [...reasons].sort(),
     ["identity-observed", "projection-observed", "provider-binding"],
   );
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "boundLocation"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "hashLocation"), 1);
-  assertMarkersRemoved(fixture, lowered.sourceFile);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "boundLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "hashLocation"), 1);
+  assertMarkersRemoved(lowered);
 });
 
 test("matches canonical pointer behavior in executable strict output shapes", async () => {
@@ -160,8 +160,7 @@ function assertRepresentations(
 }
 
 function assertMarkersRemoved(
-  fixture: ReturnType<typeof checkedPointerFixture>,
-  sourceFile: Parameters<typeof countCallsNamed>[1],
+  { syntax, sourceFile }: ReturnType<typeof lowerPointers>,
 ): void {
   for (const marker of [
     "allocatePointer",
@@ -171,7 +170,7 @@ function assertMarkersRemoved(
     "projectPointer",
     "hashPointer",
   ]) {
-    assert.equal(countCallsNamed(fixture.source, sourceFile, marker), 0, marker);
+    assert.equal(countCallsNamed(syntax, sourceFile, marker), 0, marker);
   }
 }
 
@@ -196,9 +195,11 @@ async function executeStrictTypeScript(
   identity: string,
 ): Promise<Readonly<Record<string, unknown>>> {
   const fileName = `/src/${identity}.ts`;
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/src",
-    files: { [fileName]: sourceText },
+    files: new Map(Object.entries({ [fileName]: sourceText })),
     rootFiles: [fileName],
     compilerOptions: {
       module: "esnext",
@@ -207,7 +208,8 @@ async function executeStrictTypeScript(
       target: "es2022",
     },
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.deepEqual(checked.diagnostics, []);
   assert.deepEqual(checked.extensionDiagnostics, []);
   const transpiled = transpileModule(sourceText, {

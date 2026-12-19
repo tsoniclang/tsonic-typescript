@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  createCompilerSessionFromFiles,
-  createSourceSemanticsExtension,
-} from "@tsonic/tsts";
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { checkProject, createSourceSemanticsExtension } from "@tsoniclang/tsts";
 import {
   createTargetSourceProgram,
 } from "@tsonic/target-api/source";
@@ -112,13 +109,15 @@ function checkedSource(sourceText: string): {
   readonly source: TargetSourceProgram;
   readonly sourceFile: SourceFile;
 } {
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/src",
-    files: {
+    files: new Map(Object.entries({
       "/src/index.ts": sourceText,
       "/src/markers.ts":
         "export declare function addressOf<T>(storage: T): { value: T };",
-    },
+    })),
     rootFiles: ["/src/index.ts"],
     compilerOptions: {
       module: "esnext",
@@ -126,21 +125,20 @@ function checkedSource(sourceText: string): {
       strict: true,
       target: "es2022",
     },
-    extensionHostOptions: {
-      extensions: [createSourceSemanticsExtension({
-        modules: [{
-          moduleSpecifier: "./markers.js",
-          capabilities: ["call-marker"],
-          exports: [{
-            kind: "call-marker",
-            exportName: "addressOf",
-            marker: "address-of",
-          }],
+    extensions: [createSourceSemanticsExtension({
+      modules: [{
+        moduleSpecifier: "./markers.js",
+        capabilities: ["call-marker"],
+        exports: [{
+          kind: "call-marker",
+          exportName: "addressOf",
+          marker: "address-of",
         }],
-      })],
-    },
+      }],
+    })],
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   const source = createTargetSourceProgram(checked);

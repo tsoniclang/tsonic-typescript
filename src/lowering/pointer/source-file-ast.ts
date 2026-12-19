@@ -1,5 +1,5 @@
-import type { SourceFile } from "@tsonic/tsts";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { FileSyntax } from "../file-statements.js";
+import type { TargetFactory } from "@tsoniclang/tsts";
 
 import { PointerLoweringError } from "./diagnostic.js";
 import type { PointerLoweringPlan } from "./plan.js";
@@ -14,11 +14,11 @@ export interface PointerSourceFileArtifactConsumption {
 }
 
 export function insertPointerSourceFileArtifacts(
-  factory: NodeFactory,
-  sourceFile: SourceFile,
+  factory: TargetFactory,
+  sourceFile: FileSyntax,
   plan: PointerLoweringPlan,
   consumed: PointerSourceFileArtifactConsumption,
-): SourceFile {
+): FileSyntax {
   let current = sourceFile;
   if (plan.rootLocationClassName !== undefined) {
     if (consumed.rootLocationClassInserted) {

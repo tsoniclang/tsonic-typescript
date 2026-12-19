@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Node } from "@tsonic/tsts";
-import {
-  AsNewExpression,
-  AsPropertyAccessExpression,
-  IsNewExpression,
-  IsPropertyAccessExpression,
-  IsSpreadElement,
-} from "@tsonic/tsts/target-ast";
+import type { AstReader, Node } from "@tsoniclang/tsts";
 
 import {
   createFixtureScalarRepresentationPlan,
@@ -40,7 +33,7 @@ export const result = [
   );
   const candidates = independentProjectionCandidates(
     fixture.sourceFile,
-    fixture.source.ast.children,
+    fixture.source.ast,
   );
 
   assert.equal(plan.syntacticProjectionCount, candidates.length);
@@ -83,7 +76,7 @@ export const result = new Scalar(1).value;
 
 function independentProjectionCandidates(
   sourceFile: Node,
-  children: (node: Node) => readonly (Node | undefined)[],
+  ast: AstReader,
 ): readonly Node[] {
   const candidates: Node[] = [];
   const pending = [sourceFile];
@@ -92,10 +85,10 @@ function independentProjectionCandidates(
     if (node === undefined) {
       continue;
     }
-    if (independentImmediateProjection(node)) {
+    if (independentImmediateProjection(ast, node)) {
       candidates.push(node);
     }
-    for (const child of children(node)) {
+    for (const child of ast.children(node)) {
       if (child !== undefined) {
         pending.push(child);
       }
@@ -104,21 +97,21 @@ function independentProjectionCandidates(
   return candidates;
 }
 
-function independentImmediateProjection(node: Node): boolean {
-  if (!IsPropertyAccessExpression(node)) {
+function independentImmediateProjection(ast: AstReader, node: Node): boolean {
+  if (!ast.is.IsPropertyAccessExpression(node)) {
     return false;
   }
-  const access = AsPropertyAccessExpression(node);
+  const access = ast.as.AsPropertyAccessExpression(node);
   if (
     access?.QuestionDotToken !== undefined ||
     access?.Expression === undefined ||
-    !IsNewExpression(access.Expression)
+    !ast.is.IsNewExpression(access.Expression)
   ) {
     return false;
   }
-  const construction = AsNewExpression(access.Expression);
+  const construction = ast.as.AsNewExpression(access.Expression);
   const arguments_ = construction?.Arguments?.Nodes ?? [];
   return arguments_.length === 1 &&
     arguments_[0] !== undefined &&
-    !IsSpreadElement(arguments_[0]);
+    !ast.is.IsSpreadElement(arguments_[0]);
 }

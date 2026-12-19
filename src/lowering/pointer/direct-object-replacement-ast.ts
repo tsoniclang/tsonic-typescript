@@ -1,35 +1,15 @@
-import type { Node } from "@tsonic/tsts";
-import {
-  AsClassDeclaration,
-  KindEqualsToken,
-  KindThisKeyword,
-  KindVoidKeyword,
-  NewBinaryExpression,
-  NewBlock,
-  NewCallExpression,
-  NewExpressionStatement,
-  NewIdentifier,
-  NewKeywordExpression,
-  NewKeywordTypeNode,
-  NewMethodDeclaration,
-  NewParameterDeclaration,
-  NewPropertyAccessExpression,
-  NewToken,
-  NewTypeReferenceNode,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateClassDeclaration,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { Node, TargetFactory } from "@tsoniclang/tsts";
+import { KindEqualsToken, KindThisKeyword, KindVoidKeyword } from "@tsoniclang/tsts";
 
 import { PointerLoweringError } from "./diagnostic.js";
 import type { DirectObjectReplacement } from "./direct-object-replacement.js";
 
 export function appendDirectObjectReplacementMethod(
-  factory: NodeFactory,
+  factory: TargetFactory,
   updated: Node,
   replacement: DirectObjectReplacement,
 ): Node {
-  const declaration = AsClassDeclaration(updated);
+  const declaration = factory.ast.as.AsClassDeclaration(updated);
   if (declaration?.name === undefined || declaration.Members === undefined) {
     throw new PointerLoweringError(
       "direct-object replacement class lost its exact declaration shape",
@@ -37,14 +17,13 @@ export function appendDirectObjectReplacementMethod(
   }
   const method = replacementMethod(factory, replacement);
   return requiredNode(
-    NodeFactory_UpdateClassDeclaration(
-      factory,
-      declaration,
+    factory.updateClassDeclaration(
+      declaration.node,
       declaration.modifiers,
       declaration.name,
       declaration.TypeParameters,
       declaration.HeritageClauses,
-      NodeFactory_NewNodeList(factory, [
+      factory.createNodeList([
         ...declaration.Members.Nodes,
         method,
       ]),
@@ -54,28 +33,26 @@ export function appendDirectObjectReplacementMethod(
 }
 
 export function lowerDirectObjectReplacementStore(
-  factory: NodeFactory,
+  factory: TargetFactory,
   pointer: Node,
   value: Node,
   replacement: DirectObjectReplacement,
 ): Node {
   const target = requiredNode(
-    NewPropertyAccessExpression(
-      factory,
+    factory.createPropertyAccessExpression(
       pointer,
       undefined,
-      NewIdentifier(factory, replacement.methodName.text),
+      factory.createIdentifier(replacement.methodName.text),
       0,
     ),
     "direct-object replacement method access",
   );
   return requiredNode(
-    NewCallExpression(
-      factory,
+    factory.createCallExpression(
       target,
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, [value]),
+      factory.createNodeList([value]),
       0,
     ),
     "direct-object replacement call",
@@ -83,16 +60,15 @@ export function lowerDirectObjectReplacementStore(
 }
 
 function replacementMethod(
-  factory: NodeFactory,
+  factory: TargetFactory,
   replacement: DirectObjectReplacement,
 ): Node {
   const valueName = "$value";
   const parameter = requiredNode(
-    NewParameterDeclaration(
-      factory,
+    factory.createParameterDeclaration(
       undefined,
       undefined,
-      NewIdentifier(factory, valueName),
+      factory.createIdentifier(valueName),
       undefined,
       replacementClassType(factory, replacement),
       undefined,
@@ -100,19 +76,17 @@ function replacementMethod(
     "direct-object replacement parameter",
   );
   const statements = replacement.fields.map((field) => requiredNode(
-    NewExpressionStatement(
-      factory,
+    factory.createExpressionStatement(
       requiredNode(
-        NewBinaryExpression(
-          factory,
+        factory.createBinaryExpression(
           undefined,
           property(factory, thisExpression(factory), field.name),
           undefined,
-          NewToken(factory, KindEqualsToken),
+          factory.createToken(KindEqualsToken),
           property(
             factory,
             requiredNode(
-              NewIdentifier(factory, valueName),
+              factory.createIdentifier(valueName),
               "direct-object replacement value identifier",
             ),
             field.name,
@@ -124,24 +98,22 @@ function replacementMethod(
     `direct-object replacement statement ${field.name}`,
   ));
   const body = requiredNode(
-    NewBlock(
-      factory,
-      NodeFactory_NewNodeList(factory, statements),
+    factory.createBlock(
+      factory.createNodeList(statements),
       true,
     ),
     "direct-object replacement body",
   );
   return requiredNode(
-    NewMethodDeclaration(
-      factory,
+    factory.createMethodDeclaration(
       undefined,
       undefined,
-      NewIdentifier(factory, replacement.methodName.text),
+      factory.createIdentifier(replacement.methodName.text),
       undefined,
       undefined,
-      NodeFactory_NewNodeList(factory, [parameter]),
+      factory.createNodeList([parameter]),
       requiredNode(
-        NewKeywordTypeNode(factory, KindVoidKeyword),
+        factory.createKeywordTypeNode(KindVoidKeyword),
         "direct-object replacement return type",
       ),
       undefined,
@@ -152,47 +124,44 @@ function replacementMethod(
 }
 
 function replacementClassType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   replacement: DirectObjectReplacement,
 ): Node {
   const typeArguments = replacement.typeParameterNames.map((name) =>
     requiredNode(
-      NewTypeReferenceNode(
-        factory,
-        NewIdentifier(factory, name),
+      factory.createTypeReferenceNode(
+        factory.createIdentifier(name),
         undefined,
       ),
       `direct-object replacement type parameter ${name}`,
     )
   );
   return requiredNode(
-    NewTypeReferenceNode(
-      factory,
-      NewIdentifier(factory, replacement.className),
+    factory.createTypeReferenceNode(
+      factory.createIdentifier(replacement.className),
       typeArguments.length === 0
         ? undefined
-        : NodeFactory_NewNodeList(factory, typeArguments),
+        : factory.createNodeList(typeArguments),
     ),
     "direct-object replacement class type",
   );
 }
 
-function property(factory: NodeFactory, receiver: Node, name: string): Node {
+function property(factory: TargetFactory, receiver: Node, name: string): Node {
   return requiredNode(
-    NewPropertyAccessExpression(
-      factory,
+    factory.createPropertyAccessExpression(
       receiver,
       undefined,
-      NewIdentifier(factory, name),
+      factory.createIdentifier(name),
       0,
     ),
     `direct-object replacement field ${name}`,
   );
 }
 
-function thisExpression(factory: NodeFactory): Node {
+function thisExpression(factory: TargetFactory): Node {
   return requiredNode(
-    NewKeywordExpression(factory, KindThisKeyword),
+    factory.createKeywordExpression(KindThisKeyword),
     "direct-object replacement this expression",
   );
 }

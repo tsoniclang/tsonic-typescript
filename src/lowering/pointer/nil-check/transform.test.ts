@@ -1,15 +1,8 @@
+import { createTargetAst } from "@tsoniclang/tsts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  AsVariableDeclaration,
-  IsVariableDeclaration,
-  IsVariableStatement,
-  NewBlock,
-  NodeFactory_NewNodeList,
-  transformTargetSourceFile,
-} from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 
 import { checkedPointerFixture, visit } from "../pointer.test-support.js";
 import { createFinalNodeJournal } from "../../final-nodes.js";
@@ -33,10 +26,9 @@ export function increment(box: Box | undefined): number {
 test("reuses one dominating nil check for an immutable binding", () => {
   const fixture = checkedPointerFixture(stableSource);
   const result = lowerFixture(fixture);
-  const lowered = result.sourceFile;
 
-  assert.deepEqual(variableNames(fixture.source, lowered), ["checkedBox"]);
-  assert.equal(countNilChecks(fixture.source, lowered), 1);
+  assert.deepEqual(variableNames(result.transaction.syntax, result.sourceFile), ["checkedBox"]);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 1);
   assert.deepEqual(nilCheckEvidence(result.transaction), {
     profile: "closed-direct",
     analyzed: true,
@@ -65,10 +57,10 @@ export const result = run();
   const result = lowerFixture(fixture);
 
   assert.deepEqual(
-    variableNames(fixture.source, result.sourceFile),
+    variableNames(result.transaction.syntax, result.sourceFile),
     ["checkedBox"],
   );
-  assert.equal(countNilChecks(fixture.source, result.sourceFile), 1);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 1);
   assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 2);
 });
 
@@ -83,13 +75,13 @@ export function run(box: Pointer<number> | undefined): number {
 }
 `);
   const result = lowerFixture(fixture);
-  assert.deepEqual(variableNames(fixture.source, result.sourceFile), ["checkedBox"]);
-  assert.equal(countNilChecks(fixture.source, result.sourceFile), 1);
+  assert.deepEqual(variableNames(result.transaction.syntax, result.sourceFile), ["checkedBox"]);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 1);
   assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 2);
   let accesses = 0;
-  visit(fixture.source, result.sourceFile, (node) => {
-    const property = fixture.source.ast.as.AsPropertyAccessExpression(node);
-    if (property !== undefined && fixture.source.ast.text(property.name) === "value") {
+  visit(result.transaction.syntax, result.sourceFile, (node) => {
+    const property = result.transaction.syntax.ast.as.AsPropertyAccessExpression(node);
+    if (property !== undefined && result.transaction.syntax.ast.text(property.name) === "value") {
       accesses += 1;
     }
   });
@@ -109,7 +101,7 @@ export function run(box: Box | undefined): number {
 }
 `);
   const result = lowerFixture(fixture);
-  assert.equal(countNilChecks(fixture.source, result.sourceFile), 2);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 2);
   assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 0);
 });
 
@@ -128,10 +120,10 @@ export function conditional(box: Box | undefined, enabled: boolean): number {
   return (box ?? panic()).value;
 }
 `);
-  const lowered = lowerIndex(fixture);
+  const result = lowerFixture(fixture);
 
-  assert.deepEqual(variableNames(fixture.source, lowered), []);
-  assert.equal(countNilChecks(fixture.source, lowered), 5);
+  assert.deepEqual(variableNames(result.transaction.syntax, result.sourceFile), []);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 5);
 });
 
 test("retains dominating guards through first-declarator value snapshots", () => {
@@ -148,7 +140,7 @@ export function first(box: Box | undefined): number {
 }
 `);
   const result = lowerFixture(fixture);
-  assert.equal(countNilChecks(fixture.source, result.sourceFile), 2);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 2);
   assert.equal(nilCheckEvidence(result.transaction).optimizedBindingCount, 2);
   assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 2);
 });
@@ -176,7 +168,7 @@ export function loop(box: Box | undefined): number {
 }
 `);
   const result = lowerFixture(fixture);
-  assert.equal(countNilChecks(fixture.source, result.sourceFile), 8);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 8);
   assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 0);
 });
 
@@ -200,7 +192,7 @@ export function first(box: Box | undefined): number {
 }
 `);
   const result = lowerFixture(fixture);
-  assert.equal(countNilChecks(fixture.source, result.sourceFile), 2);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 2);
   assert.equal(nilCheckEvidence(result.transaction).eliminatedGuardCount, 2);
 });
 
@@ -221,13 +213,13 @@ export function read(box: Box | undefined): number {
   for (const expected of [0, 2]) {
     const finalNodes = createFinalNodeJournal();
     const session = createDominatingNilCheckRewriteSession(plan.forFile(fixture.sourceFile), finalNodes);
-    assert.throws(() => transformTargetSourceFile(fixture.sourceFile, (original, updated, factory) => {
+    assert.throws(() => createTargetAst(fixture.source.ast).transform(fixture.sourceFile, (original, updated, factory) => {
       const statements = fixture.source.ast.is.IsBlock(original)
-        ? [...fixture.source.ast.statements(updated)]
+        ? [...factory.ast.statements(updated)]
         : [];
       const first = statements[0];
-      if (first !== undefined && IsVariableStatement(first)) {
-        const changed = NewBlock(factory, NodeFactory_NewNodeList(factory,
+      if (first !== undefined && factory.ast.is.IsVariableStatement(first)) {
+        const changed = factory.createBlock(factory.createNodeList(
           expected === 0 ? statements.slice(1) : [first, ...statements]), true);
         assert.ok(changed !== undefined);
         updated = changed;
@@ -248,13 +240,12 @@ export function read(box: Box | undefined): number {
 }
 `);
   const result = lowerFixture(fixture);
-  const lowered = result.sourceFile;
 
   assert.deepEqual(
-    variableNames(fixture.source, lowered),
+    variableNames(result.transaction.syntax, result.sourceFile),
     ["checkedBox", "checkedBox2"],
   );
-  assert.equal(countNilChecks(fixture.source, lowered), 2);
+  assert.equal(countNilChecks(result.transaction.syntax, result.sourceFile), 2);
   const evidence = nilCheckEvidence(result.transaction);
   assert.equal(evidence.eliminatedGuardCount, 1);
   assert.deepEqual(
@@ -262,12 +253,6 @@ export function read(box: Box | undefined): number {
     [{ reason: "no-direct-block-owner", count: 1 }],
   );
 });
-
-function lowerIndex(
-  fixture: ReturnType<typeof checkedPointerFixture>,
-): SourceFile {
-  return lowerFixture(fixture).sourceFile;
-}
 
 function lowerFixture(
   fixture: ReturnType<typeof checkedPointerFixture>,
@@ -323,7 +308,7 @@ function requireTransaction(
 }
 
 function countNilChecks(
-  source: ReturnType<typeof checkedPointerFixture>["source"],
+  source: Parameters<typeof visit>[0],
   root: Node,
 ): number {
   let count = 0;
@@ -339,15 +324,15 @@ function countNilChecks(
 }
 
 function variableNames(
-  source: ReturnType<typeof checkedPointerFixture>["source"],
+  source: Parameters<typeof visit>[0],
   root: Node,
 ): readonly string[] {
   const names: string[] = [];
   visit(source, root, (node) => {
-    if (!IsVariableDeclaration(node)) {
+    if (!source.ast.is.IsVariableDeclaration(node)) {
       return;
     }
-    const declaration = AsVariableDeclaration(node);
+    const declaration = source.ast.as.AsVariableDeclaration(node);
     const name = declaration === undefined
       ? undefined
       : source.ast.text(declaration.name);

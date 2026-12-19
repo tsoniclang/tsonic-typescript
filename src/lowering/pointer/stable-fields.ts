@@ -1,9 +1,4 @@
-import type { Node } from "@tsonic/tsts";
-import {
-  AsPropertySignatureDeclaration,
-  IsPropertySignatureDeclaration,
-  IsTypeLiteralNode,
-} from "@tsonic/tsts/target-ast";
+import type { Node } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { SourceIdentityResolver } from "../occurrence.js";
@@ -30,8 +25,8 @@ function fieldOwner(
     return source.ast.is.IsClassDeclaration(owner) &&
       source.ast.is.IsSourceFile(source.ast.parent(owner)) ? owner : undefined;
   }
-  if (!IsPropertySignatureDeclaration(field) || !IsTypeLiteralNode(owner)) return undefined;
-  const signature = AsPropertySignatureDeclaration(field);
+  if (!source.ast.is.IsPropertySignatureDeclaration(field) || !source.ast.is.IsTypeLiteralNode(owner)) return undefined;
+  const signature = source.ast.as.AsPropertySignatureDeclaration(field);
   const binding = source.ast.parent(owner);
   if (signature?.Type === undefined || signature.PostfixToken !== undefined ||
       binding === undefined || !source.ast.is.IsVariableDeclaration(binding)) return undefined;

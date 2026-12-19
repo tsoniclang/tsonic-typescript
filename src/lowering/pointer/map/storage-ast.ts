@@ -1,10 +1,4 @@
-import type { Node } from "@tsonic/tsts";
-import {
-  NewNewExpression,
-  NewTypeLiteralNode,
-  NodeFactory_NewNodeList,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { Node, TargetFactory } from "@tsoniclang/tsts";
 
 import type { GeneratedBindingName } from "../../generated-names.js";
 import { runtimeType } from "../runtime-ast.js";
@@ -17,7 +11,7 @@ import {
 } from "./storage-builders.js";
 
 export function canonicalPointerMapStorageType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   runtimeAlias: GeneratedBindingName,
   keyType: Node,
   valueType: Node,
@@ -30,31 +24,29 @@ export function canonicalPointerMapStorageType(
 }
 
 export function canonicalPointerMapStorageConstruction(
-  factory: NodeFactory,
+  factory: TargetFactory,
   runtimeAlias: GeneratedBindingName,
   keyType: Node,
   valueType: Node,
 ): Node {
   return required(
-    NewNewExpression(
-      factory,
+    factory.createNewExpression(
       property(factory, identifier(factory, runtimeAlias.text), "LocationMap"),
-      NodeFactory_NewNodeList(factory, [keyType, valueType]),
-      NodeFactory_NewNodeList(factory, []),
+      factory.createNodeList([keyType, valueType]),
+      factory.createNodeList([]),
     ),
     "canonical pointer-map storage construction",
   );
 }
 
 export function canonicalPointerMapEntryType(
-  factory: NodeFactory,
+  factory: TargetFactory,
   keyType: Node,
   valueType: Node,
 ): Node {
   return required(
-    NewTypeLiteralNode(
-      factory,
-      NodeFactory_NewNodeList(factory, [
+    factory.createTypeLiteralNode(
+      factory.createNodeList([
         propertySignature(factory, "key", keyType),
         propertySignature(factory, "value", valueType),
       ]),

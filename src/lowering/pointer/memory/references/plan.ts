@@ -1,6 +1,6 @@
 import { dirname, relative } from "node:path";
-import type { Node, SourceFile } from "@tsonic/tsts";
-import { KindCallExpression } from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
+import { KindCallExpression } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import { readTsonicMemoryLayout } from "@tsonic/source-core/facts";
 import type { TsonicMemoryLayoutFact, TsonicMemoryTypeIdentity } from "@tsonic/source-core/facts";

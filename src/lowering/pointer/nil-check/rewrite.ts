@@ -1,17 +1,5 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  AsBlock,
-  AsVariableDeclarationList,
-  AsVariableStatement,
-  NewIdentifier,
-  NewVariableDeclaration,
-  NewVariableDeclarationList,
-  NewVariableStatement,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateBlock,
-  NodeFlagsConst,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile, TargetFactory } from "@tsoniclang/tsts";
+import { NodeFlagsConst } from "@tsoniclang/tsts";
 
 import type { FinalNodeLookup } from "../../final-nodes.js";
 import type { GeneratedBindingName } from "../../generated-names.js";
@@ -29,7 +17,7 @@ export interface DominatingNilCheckRewriteResult {
 }
 
 export interface DominatingNilCheckRewriteSession {
-  rewrite(original: Node, updated: Node, factory: NodeFactory): Node | undefined;
+  rewrite(original: Node, updated: Node, factory: TargetFactory): Node | undefined;
   finish(sourceFile: SourceFile): DominatingNilCheckRewriteResult;
 }
 
@@ -42,7 +30,7 @@ export function createDominatingNilCheckRewriteSession(
   const initializers = new Map<DominatingNilCheckBindingPlan, Node>();
   let finished = false;
   return Object.freeze({
-    rewrite(original: Node, updated: Node, factory: NodeFactory): Node | undefined {
+    rewrite(original: Node, updated: Node, factory: TargetFactory): Node | undefined {
       if (finished) {
         throw new Error("dominating nil-check rewrite is already sealed");
       }
@@ -59,7 +47,7 @@ export function createDominatingNilCheckRewriteSession(
           initializers.set(binding, updated);
         }
         return requiredNode(
-          NewIdentifier(factory, binding.checkedName.text),
+          factory.createIdentifier(binding.checkedName.text),
           "checked pointer identifier",
         );
       }
@@ -105,13 +93,13 @@ export function createDominatingNilCheckRewriteSession(
 }
 
 function insertCheckedBindings(
-  factory: NodeFactory,
+  factory: TargetFactory,
   updated: Node,
   bindings: readonly DominatingNilCheckBindingPlan[],
   initializers: ReadonlyMap<DominatingNilCheckBindingPlan, Node>,
   finalNodes: FinalNodeLookup,
 ): Node {
-  const block = AsBlock(updated);
+  const block = factory.ast.as.AsBlock(updated);
   if (block === undefined) {
     throw new Error("dominating nil-check owner lost its block");
   }
@@ -124,10 +112,10 @@ function insertCheckedBindings(
     }
     const matches: number[] = [];
     for (const [index, statement] of statements.entries()) {
-      const list = AsVariableStatement(statement)?.DeclarationList;
+      const list = factory.ast.as.AsVariableStatement(statement)?.DeclarationList;
       const subject = binding.anchor.kind === "statement"
         ? statement
-        : list === undefined ? undefined : AsVariableDeclarationList(list)?.Declarations?.Nodes[0];
+        : list === undefined ? undefined : factory.ast.as.AsVariableDeclarationList(list)?.Declarations?.Nodes[0];
       if (subject === anchor) matches.push(index);
     }
     const anchorIndex = matches[0];
@@ -141,10 +129,9 @@ function insertCheckedBindings(
     );
   }
   return requiredNode(
-    NodeFactory_UpdateBlock(
-      factory,
-      block,
-      NodeFactory_NewNodeList(factory, statements),
+    factory.updateBlock(
+      block.node,
+      factory.createNodeList(statements),
       block.MultiLine,
     ),
     "block with dominating nil checks",
@@ -152,14 +139,13 @@ function insertCheckedBindings(
 }
 
 function createCheckedBinding(
-  factory: NodeFactory,
+  factory: TargetFactory,
   name: GeneratedBindingName,
   initializer: Node,
 ): Node {
   const declaration = requiredNode(
-    NewVariableDeclaration(
-      factory,
-      requiredNode(NewIdentifier(factory, name.text), "checked pointer name"),
+    factory.createVariableDeclaration(
+      requiredNode(factory.createIdentifier(name.text), "checked pointer name"),
       undefined,
       undefined,
       initializer,
@@ -167,15 +153,14 @@ function createCheckedBinding(
     "checked pointer declaration",
   );
   const declarations = requiredNode(
-    NewVariableDeclarationList(
-      factory,
-      NodeFactory_NewNodeList(factory, [declaration]),
+    factory.createVariableDeclarationList(
+      factory.createNodeList([declaration]),
       NodeFlagsConst,
     ),
     "checked pointer declaration list",
   );
   return requiredNode(
-    NewVariableStatement(factory, undefined, declarations),
+    factory.createVariableStatement(undefined, declarations),
     "checked pointer statement",
   );
 }

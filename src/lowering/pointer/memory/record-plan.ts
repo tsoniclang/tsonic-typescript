@@ -1,6 +1,5 @@
-import { fieldFactKey, structFactKey } from "@tsonic/tsts";
-import type { Node } from "@tsonic/tsts";
-import { KindPropertySignature } from "@tsonic/tsts/target-ast";
+import type { Node } from "@tsoniclang/tsts";
+import { KindPropertySignature, fieldFactKey, structFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import { readTsonicMemoryType } from "@tsonic/source-core/facts";
 import type { TsonicArrayMemoryLayoutFact, TsonicMemoryFieldLayoutFact, TsonicMemoryLayoutFact, TsonicMemoryTypeIdentity } from "@tsonic/source-core/facts";

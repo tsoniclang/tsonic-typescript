@@ -1,35 +1,19 @@
 import assert from "node:assert/strict";
 import type { StableField } from "../profile.js";
 
-import {
-  createCompilerSessionFromFiles,
-  createSourceSemanticsExtension,
-  structFactKey,
-} from "@tsonic/tsts";
 import type {
+  AstReader,
   CompilerExtension,
   Node,
-  SourceFile,
   SourceAnalysisContext,
+  SourceFile,
   SourceSemanticsModule,
-} from "@tsonic/tsts";
+} from "@tsoniclang/tsts";
 import {
-  AsCallExpression,
-  AsExportDeclaration,
-  AsImportClause,
-  AsImportDeclaration,
-  AsNamedImports,
-  AsPropertyAccessExpression,
-  AsVariableDeclaration,
-  IsCallExpression,
-  IsExportDeclaration,
-  IsIdentifier,
-  IsImportClause,
-  IsImportDeclaration,
-  IsNamedImports,
-  IsPropertyAccessExpression,
-  IsVariableDeclaration,
-} from "@tsonic/tsts/target-ast";
+  checkProject,
+  createSourceSemanticsExtension,
+  structFactKey,
+} from "@tsoniclang/tsts";
 import { createTargetSourceProgram } from "@tsonic/target-api/source";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
@@ -147,13 +131,15 @@ function checkedPointerFixtureWithExtension(
   extension: CompilerExtension,
   options: { readonly noUncheckedIndexedAccess?: boolean } = {},
 ): CheckedPointerFixture {
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/src",
-    files: {
+    files: new Map(Object.entries({
       "/src/index.ts": sourceText,
       "/src/markers.ts": pointerMarkerDeclarations,
       ...additionalFiles,
-    },
+    })),
     rootFiles: ["/src/index.ts"],
     compilerOptions: {
       module: "esnext",
@@ -162,11 +148,10 @@ function checkedPointerFixtureWithExtension(
       target: "es2022",
       ...options,
     },
-    extensionHostOptions: {
-      extensions: [extension],
-    },
+    extensions: [extension],
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   const source = createTargetSourceProgram(checked);
@@ -216,7 +201,7 @@ export function sourceFileNamed(
 }
 
 export function visit(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   callback: (node: Node) => void,
 ): void {
@@ -229,7 +214,7 @@ export function visit(
 }
 
 export function containsNode(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   expected: Node,
 ): boolean {
@@ -241,16 +226,16 @@ export function containsNode(
 }
 
 export function variableDeclarationNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
-): NonNullable<ReturnType<typeof AsVariableDeclaration>> {
-  let found: ReturnType<typeof AsVariableDeclaration>;
+): NonNullable<ReturnType<AstReader["as"]["AsVariableDeclaration"]>> {
+  let found: ReturnType<AstReader["as"]["AsVariableDeclaration"]>;
   visit(source, sourceFile, (node) => {
-    if (!IsVariableDeclaration(node)) {
+    if (!source.ast.is.IsVariableDeclaration(node)) {
       return;
     }
-    const declaration = AsVariableDeclaration(node);
+    const declaration = source.ast.as.AsVariableDeclaration(node);
     if (declaration !== undefined && source.ast.text(declaration.name) === name) {
       found = declaration;
     }
@@ -260,26 +245,26 @@ export function variableDeclarationNamed(
 }
 
 export function importModules(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
 ): readonly string[] {
   return moduleSpecifiers(source, sourceFile, false);
 }
 
 export function moduleSpecifiers(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   includeExports = true,
 ): readonly string[] {
-  return (sourceFile.Statements?.Nodes ?? []).flatMap((statement) => {
-    if (IsImportDeclaration(statement)) {
-      const declaration = AsImportDeclaration(statement);
+  return source.ast.statements(sourceFile).flatMap((statement) => {
+    if (source.ast.is.IsImportDeclaration(statement)) {
+      const declaration = source.ast.as.AsImportDeclaration(statement);
       return declaration?.ModuleSpecifier === undefined
         ? []
         : [source.ast.text(declaration.ModuleSpecifier)];
     }
-    if (includeExports && IsExportDeclaration(statement)) {
-      const declaration = AsExportDeclaration(statement);
+    if (includeExports && source.ast.is.IsExportDeclaration(statement)) {
+      const declaration = source.ast.as.AsExportDeclaration(statement);
       return declaration?.ModuleSpecifier === undefined
         ? []
         : [source.ast.text(declaration.ModuleSpecifier)];
@@ -289,31 +274,31 @@ export function moduleSpecifiers(
 }
 
 export function namedImportBindings(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   moduleName: string,
 ): readonly string[] {
-  for (const statement of sourceFile.Statements?.Nodes ?? []) {
-    if (!IsImportDeclaration(statement)) {
+  for (const statement of source.ast.statements(sourceFile)) {
+    if (!source.ast.is.IsImportDeclaration(statement)) {
       continue;
     }
-    const declaration = AsImportDeclaration(statement);
+    const declaration = source.ast.as.AsImportDeclaration(statement);
     if (
       declaration?.ModuleSpecifier === undefined ||
       source.ast.text(declaration.ModuleSpecifier) !== moduleName ||
       declaration.ImportClause === undefined ||
-      !IsImportClause(declaration.ImportClause)
+      !source.ast.is.IsImportClause(declaration.ImportClause)
     ) {
       continue;
     }
-    const clause = AsImportClause(declaration.ImportClause);
+    const clause = source.ast.as.AsImportClause(declaration.ImportClause);
     if (
       clause?.NamedBindings === undefined ||
-      !IsNamedImports(clause.NamedBindings)
+      !source.ast.is.IsNamedImports(clause.NamedBindings)
     ) {
       return [];
     }
-    const named = AsNamedImports(clause.NamedBindings);
+    const named = source.ast.as.AsNamedImports(clause.NamedBindings);
     return Object.freeze((named?.Elements?.Nodes ?? []).map((element) =>
       source.ast.text(source.ast.name(element))
     ));
@@ -322,23 +307,23 @@ export function namedImportBindings(
 }
 
 export function countCallsNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
-    if (!IsCallExpression(node)) {
+    if (!source.ast.is.IsCallExpression(node)) {
       return;
     }
-    const expression = AsCallExpression(node)?.Expression;
+    const expression = source.ast.as.AsCallExpression(node)?.Expression;
     if (expression === undefined) {
       return;
     }
-    const property = IsPropertyAccessExpression(expression)
-      ? AsPropertyAccessExpression(expression)
+    const property = source.ast.is.IsPropertyAccessExpression(expression)
+      ? source.ast.as.AsPropertyAccessExpression(expression)
       : undefined;
-    const selectedName = property?.name ?? (IsIdentifier(expression)
+    const selectedName = property?.name ?? (source.ast.is.IsIdentifier(expression)
       ? expression
       : undefined);
     if (selectedName === undefined) {

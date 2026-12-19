@@ -11,13 +11,8 @@ import {
 test("rejects an encoding failure atomically without publishing artifacts", () => {
   const source = checkedSource({
     "/project/a.ts": "export const a = 1;\n",
-    "/project/b.ts": "export const b = 2;\n",
+    "/project/b.ts": `export type Deep = number${"[]".repeat(1028)};\n`,
   });
-  const malformed = source.navigation.sourceFiles.find((sourceFile) =>
-    source.documents.forFile(sourceFile).fileName === "/project/b.ts"
-  );
-  assert.ok(malformed !== undefined);
-  malformed.ReferencedFiles = [undefined];
   let printCalls = 0;
   const printer: TypeScriptAstPrinter = {
     print() {
@@ -35,6 +30,6 @@ test("rejects an encoding failure atomically without publishing artifacts", () =
   assert.equal(result.diagnostics.length, 1);
   assert.match(
     result.diagnostics[0]?.message ?? "",
-    /^\/project\/b\.ts: source file reference is absent/u,
+    /^\/project\/b\.ts: target AST depth 1025 exceeds limit 1024/u,
   );
 });

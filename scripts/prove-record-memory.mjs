@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { encodeTargetSourceFileForPrinting } from "@tsonic/tsts/target-ast";
 import { encodePrinterRequest, decodePrinterResponse } from "../dist/print/ast-printer.js";
 import { memoryFixture, lowerMemoryFixture } from "../dist/lowering/pointer/memory/memory.test-support.js";
 
@@ -124,7 +123,7 @@ for (const order of ["little", "big"]) {
   for (const optimize of [false, true]) {
     const fixture = memoryFixture(sourceText, { byteOrder: order, addressWidth: 64 });
     const lowered = lowerMemoryFixture(fixture, optimize);
-    const encoded = encodeTargetSourceFileForPrinting(lowered.sourceFile);
+    const encoded = lowered.syntax.encode(lowered.sourceFile);
     const printed = spawnSync(printer, [...printerArguments, "-cwd", root], {
       input: encodePrinterRequest([encoded]), maxBuffer: 2 * 1024 * 1024, timeout: 30_000,
     });

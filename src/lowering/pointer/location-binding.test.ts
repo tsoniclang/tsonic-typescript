@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  AsVariableDeclarationList,
-  AsVariableStatement,
-  IsFunctionDeclaration,
-  IsVariableDeclarationList,
-  IsVariableStatement,
-} from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -31,11 +24,11 @@ export const same = equalPointer(first, second);
 
   assert.equal(result.locationBindingCount, 1);
   assert.equal(
-    variableDeclarationsNamed(fixture.source, result.sourceFile, "value$location"),
+    variableDeclarationsNamed(result.syntax, result.sourceFile, "value$location"),
     1,
   );
   assert.equal(
-    identifiersNamed(fixture.source, result.sourceFile, "value$location"),
+    identifiersNamed(result.syntax, result.sourceFile, "value$location"),
     3,
   );
 });
@@ -47,23 +40,23 @@ export let value = 1;
 export const pointer = addressOf(value);
 `);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
-  const value = variableDeclarationNamed(fixture.source, result.sourceFile, "value");
+  const value = variableDeclarationNamed(result.syntax, result.sourceFile, "value");
   const location = variableDeclarationNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "value$location",
   );
 
   assert.equal(
-    fixture.source.ast.hasModifierKind(
-      variableStatement(fixture.source, result.sourceFile, value),
+    result.syntax.ast.hasModifierKind(
+      variableStatement(result.syntax, result.sourceFile, value.node),
       "export",
     ),
     true,
   );
   assert.equal(
-    fixture.source.ast.hasModifierKind(
-      variableStatement(fixture.source, result.sourceFile, location),
+    result.syntax.ast.hasModifierKind(
+      variableStatement(result.syntax, result.sourceFile, location.node),
       "export",
     ),
     false,
@@ -84,7 +77,7 @@ export const result = [events, first, second, pointer];
 `);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
-  assert.deepEqual(topLevelVariableNames(fixture.source, result.sourceFile), [
+  assert.deepEqual(topLevelVariableNames(result.syntax, result.sourceFile), [
     "events",
     "first",
     "first$location",
@@ -105,15 +98,15 @@ export function run(): number {
 `);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
   const declaration = findNode(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
-    (node) => IsFunctionDeclaration(node) &&
-      fixture.source.ast.text(fixture.source.ast.name(node)) === "run",
+    (node) => result.syntax.ast.is.IsFunctionDeclaration(node) &&
+      result.syntax.ast.text(result.syntax.ast.name(node)) === "run",
   );
-  const body = fixture.source.ast.body(declaration);
+  const body = result.syntax.ast.body(declaration);
   assert.ok(body !== undefined);
 
-  assert.deepEqual(statementVariableNames(fixture.source, body), [
+  assert.deepEqual(statementVariableNames(result.syntax, body), [
     "value$location",
     "value",
     "pointer",
@@ -175,7 +168,7 @@ export const box = new Box();
 });
 
 function variableDeclarationsNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
@@ -192,7 +185,7 @@ function variableDeclarationsNamed(
 }
 
 function identifiersNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
@@ -206,33 +199,33 @@ function identifiersNamed(
 }
 
 function variableStatement(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   declaration: Node,
 ): Node {
   return findNode(source, sourceFile, (node) =>
-    IsVariableStatement(node) && containsNode(source, node, declaration)
+    source.ast.is.IsVariableStatement(node) && containsNode(source, node, declaration)
   );
 }
 
 function topLevelVariableNames(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
 ): readonly string[] {
   return statementVariableNames(source, sourceFile);
 }
 
 function statementVariableNames(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   owner: Node,
 ): readonly string[] {
   return source.ast.statements(owner).flatMap((statement) => {
-    if (!IsVariableStatement(statement)) {
+    if (!source.ast.is.IsVariableStatement(statement)) {
       return [];
     }
-    const listNode = AsVariableStatement(statement)?.DeclarationList;
-    assert.ok(listNode !== undefined && IsVariableDeclarationList(listNode));
-    const list = AsVariableDeclarationList(listNode);
+    const listNode = source.ast.as.AsVariableStatement(statement)?.DeclarationList;
+    assert.ok(listNode !== undefined && source.ast.is.IsVariableDeclarationList(listNode));
+    const list = source.ast.as.AsVariableDeclarationList(listNode);
     return (list?.Declarations?.Nodes ?? []).map((declaration) =>
       source.ast.text(source.ast.name(declaration))
     );
@@ -240,7 +233,7 @@ function statementVariableNames(
 }
 
 function findNode(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   predicate: (node: Node) => boolean,
 ): Node {

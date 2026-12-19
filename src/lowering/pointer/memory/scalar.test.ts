@@ -20,9 +20,9 @@ for (const optimize of [false, true]) {
     `);
     const lowered = lowerMemoryFixture(fixture, optimize);
     for (const name of ["booleanLayout", "float32Layout", "float64Layout"]) {
-      assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, name), 1);
+      assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, name), 1);
     }
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "memoryLayout"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "memoryLayout"), 0);
   });
 }
 
@@ -56,10 +56,10 @@ for (const optimize of [false, true]) {
       export const emptyView = reinterpretRawPointer(raw, empty);
     `);
     const lowered = lowerMemoryFixture(fixture, optimize);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "identityLayout"), 3);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "float64Layout"), 0);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "float32Layout"), 0);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "int64Layout"), 0);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "memoryLayout"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "identityLayout"), 3);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "float64Layout"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "float32Layout"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "int64Layout"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "memoryLayout"), 0);
   });
 }

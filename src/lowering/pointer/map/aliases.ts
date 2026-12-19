@@ -1,9 +1,4 @@
-import type { Node } from "@tsonic/tsts";
-import {
-  AsPropertyAccessExpression,
-  AsVariableDeclaration,
-  IsVariableDeclaration,
-} from "@tsonic/tsts/target-ast";
+import type { Node } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 export function exactStorageAliasTypeNodes(
@@ -13,12 +8,12 @@ export function exactStorageAliasTypeNodes(
 ): readonly Node[] | undefined {
   const typeNodes: Node[] = [];
   const visit = (node: Node): void => {
-    if (IsVariableDeclaration(node)) {
-      const declaration = AsVariableDeclaration(node);
+    if (source.ast.is.IsVariableDeclaration(node)) {
+      const declaration = source.ast.as.AsVariableDeclaration(node);
       const initializer = declaration?.Initializer;
       const access = initializer === undefined
         ? undefined
-        : AsPropertyAccessExpression(initializer);
+        : source.ast.as.AsPropertyAccessExpression(initializer);
       const referenced = access === undefined
         ? undefined
         : source.navigation.sourceReferenceFor(access.name)?.declaration;

@@ -1,11 +1,5 @@
-import {
-  pointerFactKey,
-  sourceMarkerFactKey,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  PointerFact,
-} from "@tsonic/tsts";
+import type { Node, PointerFact } from "@tsoniclang/tsts";
+import { pointerFactKey, sourceMarkerFactKey } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import { PointerLoweringError } from "./diagnostic.js";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { structFactKey, fieldFactKey } from "@tsonic/tsts";
-import type { ExtensionFactKey } from "@tsonic/tsts";
+import type { ExtensionFactKey } from "@tsoniclang/tsts";
+import { fieldFactKey, structFactKey } from "@tsoniclang/tsts";
 import { countCallsNamed, visit } from "../pointer.test-support.js";
 import { lowerMemoryFixture, memoryFixture } from "./memory.test-support.js";
 
@@ -45,16 +45,16 @@ test("ordinary same-spelled struct and field functions remain ordinary calls", (
     }
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "struct"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "field"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "struct"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "field"), 1);
 });
 
 test("an explicitly typed schema retains its value-record evidence and exported alias", () => {
   const fixture = memoryFixture(schema.replace("const Shape =", "export const Shape: {value: uint32} ="));
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "struct"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "field"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "recordLayout"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "struct"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "field"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "recordLayout"), 1);
 });
 
 for (const runtimeUse of [false, true]) {
@@ -80,7 +80,7 @@ for (const runtimeUse of [false, true]) {
     if (runtimeUse) assert.throws(() => lowerMemoryFixture(fixture), /record schema/);
     else {
       const lowered = lowerMemoryFixture(fixture);
-      assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "recordLayout"), 1);
+      assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "recordLayout"), 1);
     }
   });
 }
@@ -101,12 +101,12 @@ for (const alias of [false, true]) {
       "/src/barrel.ts": 'export type { Shape } from "./record.js";',
     });
     const lowered = lowerMemoryFixture(fixture);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "struct"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "struct"), 0);
     let queries = 0;
     let references = 0;
-    visit(fixture.source, lowered.sourceFile, node => {
-      if (fixture.source.ast.is.IsTypeQueryNode(node)) queries++;
-      if (fixture.source.ast.is.IsTypeReferenceNode(node) && fixture.source.ast.text(fixture.source.ast.as.AsTypeReferenceNode(node)?.TypeName) === "Imported") references++;
+    visit(lowered.syntax, lowered.sourceFile, node => {
+      if (lowered.syntax.ast.is.IsTypeQueryNode(node)) queries++;
+      if (lowered.syntax.ast.is.IsTypeReferenceNode(node) && lowered.syntax.ast.text(lowered.syntax.ast.as.AsTypeReferenceNode(node)?.TypeName) === "Imported") references++;
     });
     assert.equal(queries, 0);
     assert.equal(references, 1);
@@ -120,7 +120,7 @@ test("ordinary imported type queries do not acquire schema semantics", () => {
   `, undefined, {"/src/ordinary.ts": "export const Shape = {value: 1};"});
   const lowered = lowerMemoryFixture(fixture);
   let queries = 0;
-  visit(fixture.source, lowered.sourceFile, node => { if (fixture.source.ast.is.IsTypeQueryNode(node)) queries++; });
+  visit(lowered.syntax, lowered.sourceFile, node => { if (lowered.syntax.ast.is.IsTypeQueryNode(node)) queries++; });
   assert.equal(queries, 1);
 });
 
@@ -134,7 +134,7 @@ test("namespace-qualified schema queries consume exact member references", () =>
   `});
   const lowered = lowerMemoryFixture(fixture);
   let queries = 0;
-  visit(fixture.source, lowered.sourceFile, node => { if (fixture.source.ast.is.IsTypeQueryNode(node)) queries++; });
+  visit(lowered.syntax, lowered.sourceFile, node => { if (lowered.syntax.ast.is.IsTypeQueryNode(node)) queries++; });
   assert.equal(queries, 0);
 });
 

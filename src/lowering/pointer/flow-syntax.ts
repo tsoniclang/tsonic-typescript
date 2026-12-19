@@ -1,7 +1,4 @@
-import type {
-  Node,
-  PointerOperationFact,
-} from "@tsonic/tsts";
+import type { Node, PointerOperationFact } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import { PointerLoweringError } from "./diagnostic.js";

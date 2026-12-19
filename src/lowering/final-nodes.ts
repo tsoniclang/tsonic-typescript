@@ -1,4 +1,4 @@
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
 
 export interface FinalNodeLookup {
   forOriginal(original: Node): Node | undefined;

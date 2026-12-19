@@ -19,9 +19,9 @@ test("nested record layouts consume each child once and preserve alias-safe view
     export const raw = toRawPointer(allocatePointer<Outer>({inner: {value: 1}, tail: 2}), outer);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "recordLayout"), 2);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "recordField"), 3);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "memoryField"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "recordLayout"), 2);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "recordField"), 3);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "memoryField"), 0);
 });
 
 for (const selected of [

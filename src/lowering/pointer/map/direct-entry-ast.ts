@@ -1,23 +1,11 @@
-import type { Node } from "@tsonic/tsts";
+import type { AstReader, Node, TargetFactory } from "@tsoniclang/tsts";
 import {
-  AsMethodDeclaration,
-  AsParameterDeclaration,
-  AsTupleTypeNode,
   KindFalseKeyword,
   KindMinusToken,
   KindPlusToken,
   KindTrueKeyword,
-  NewArrayLiteralExpression,
-  NewBinaryExpression,
-  NewIfStatement,
-  NewKeywordExpression,
-  NewReturnStatement,
-  NewToken,
-  NodeFactory_NewNodeList,
-  NodeFactory_UpdateMethodDeclaration,
   NodeFlagsConst,
-} from "@tsonic/tsts/target-ast";
-import type { NodeFactory } from "@tsonic/tsts/target-ast";
+} from "@tsoniclang/tsts";
 
 import type { FinalNodeLookup } from "../../final-nodes.js";
 import { PointerLoweringError } from "../diagnostic.js";
@@ -42,7 +30,7 @@ import {
 } from "./storage-builders.js";
 
 export function rewriteDirectEntryMethod(
-  factory: NodeFactory,
+  factory: TargetFactory,
   updated: Node,
   role: DirectEntryMethodRole,
   plan: DirectEntryMethodPlan,
@@ -51,8 +39,8 @@ export function rewriteDirectEntryMethod(
   if (role === "remove-find") {
     return undefined;
   }
-  const method = AsMethodDeclaration(updated);
-  if (method === undefined) {
+  const method = factory.ast.as.AsMethodDeclaration(updated);
+  if (method?.name === undefined || method.Parameters === undefined) {
     throw new PointerLoweringError(
       `canonical pointer-map ${role} member lost its method shape`,
     );
@@ -67,9 +55,8 @@ export function rewriteDirectEntryMethod(
     ? deleteStatements(factory, plan)
     : keysStatements(factory, plan);
   return required(
-    NodeFactory_UpdateMethodDeclaration(
-      factory,
-      method,
+    factory.updateMethodDeclaration(
+      method.node,
       method.modifiers,
       method.AsteriskToken,
       method.name,
@@ -85,12 +72,12 @@ export function rewriteDirectEntryMethod(
 }
 
 function lookupStatements(
-  factory: NodeFactory,
-  method: NonNullable<ReturnType<typeof AsMethodDeclaration>>,
+  factory: TargetFactory,
+  method: NonNullable<ReturnType<AstReader["as"]["AsMethodDeclaration"]>>,
   plan: DirectEntryMethodPlan,
 ): readonly Node[] {
   const keyType = required(
-    methodParameterTypes(method, 1)[0],
+    methodParameterTypes(factory.ast, method, 1)[0],
     "canonical pointer-map lookup key type",
   );
   const valueType = required(method.Type, "canonical pointer-map lookup value type");
@@ -120,15 +107,15 @@ function lookupStatements(
 }
 
 function lookupOkStatements(
-  factory: NodeFactory,
-  method: NonNullable<ReturnType<typeof AsMethodDeclaration>>,
+  factory: TargetFactory,
+  method: NonNullable<ReturnType<AstReader["as"]["AsMethodDeclaration"]>>,
   plan: DirectEntryMethodPlan,
 ): readonly Node[] {
   const keyType = required(
-    methodParameterTypes(method, 1)[0],
+    methodParameterTypes(factory.ast, method, 1)[0],
     "canonical pointer-map lookup-ok key type",
   );
-  const tuple = AsTupleTypeNode(method.Type);
+  const tuple = factory.ast.as.AsTupleTypeNode(method.Type);
   const valueType = tuple?.Elements?.Nodes[0];
   if (valueType === undefined || tuple?.Elements?.Nodes.length !== 2) {
     throw new PointerLoweringError(
@@ -145,8 +132,7 @@ function lookupOkStatements(
       plan,
     ),
     required(
-      NewIfStatement(
-        factory,
+      factory.createIfStatement(
         isUndefined(factory, identifier(factory, plan.lookupOkEntryName)),
         block(factory, [
           returnStatement(factory, arrayLiteral(factory, [
@@ -170,12 +156,12 @@ function lookupOkStatements(
 }
 
 function storeStatements(
-  factory: NodeFactory,
-  method: NonNullable<ReturnType<typeof AsMethodDeclaration>>,
+  factory: TargetFactory,
+  method: NonNullable<ReturnType<AstReader["as"]["AsMethodDeclaration"]>>,
   plan: DirectEntryMethodPlan,
   finalNodes: FinalNodeLookup,
 ): readonly Node[] {
-  const parameterTypes = methodParameterTypes(method, 2);
+  const parameterTypes = methodParameterTypes(factory.ast, method, 2);
   const keyType = required(
     parameterTypes[0],
     "canonical pointer-map store key type",
@@ -210,8 +196,7 @@ function storeStatements(
       call(factory, storage(), "get", [key()]),
     ),
     required(
-      NewIfStatement(
-        factory,
+      factory.createIfStatement(
         isUndefined(factory, entry()),
         block(factory, [
           expressionStatement(
@@ -253,15 +238,14 @@ function storeStatements(
 }
 
 function deleteStatements(
-  factory: NodeFactory,
+  factory: TargetFactory,
   plan: DirectEntryMethodPlan,
 ): readonly Node[] {
   const storage = () => thisProperty(factory, plan.storageName);
   const key = () => identifier(factory, plan.deleteKeyName);
   return [
     required(
-      NewIfStatement(
-        factory,
+      factory.createIfStatement(
         isUndefined(factory, storage()),
         block(factory, [returnStatement(factory, undefined)]),
         undefined,
@@ -269,8 +253,7 @@ function deleteStatements(
       "canonical pointer-map nil delete",
     ),
     required(
-      NewIfStatement(
-        factory,
+      factory.createIfStatement(
         call(factory, storage(), "delete", [key()]),
         block(factory, [
           expressionStatement(
@@ -295,7 +278,7 @@ function deleteStatements(
 }
 
 function keysStatements(
-  factory: NodeFactory,
+  factory: TargetFactory,
   plan: DirectEntryMethodPlan,
 ): readonly Node[] {
   const storage = () => thisProperty(factory, plan.storageName);
@@ -313,7 +296,7 @@ function keysStatements(
 }
 
 function entryBinding(
-  factory: NodeFactory,
+  factory: TargetFactory,
   entryName: string,
   keyName: string,
   keyType: Node,
@@ -343,21 +326,23 @@ function entryBinding(
 }
 
 function methodParameterTypes(
-  method: NonNullable<ReturnType<typeof AsMethodDeclaration>>,
+  ast: AstReader,
+  method: NonNullable<ReturnType<AstReader["as"]["AsMethodDeclaration"]>>,
   count: number,
 ): readonly Node[] {
   const parameters = method.Parameters?.Nodes ?? [];
-  const types = parameters.map((parameter) => AsParameterDeclaration(parameter)?.Type);
-  if (types.length !== count || types.some((type) => type === undefined)) {
+  const types = parameters.map(parameter => ast.as.AsParameterDeclaration(parameter)?.Type)
+    .filter(type => type !== undefined);
+  if (parameters.length !== count || types.length !== count) {
     throw new PointerLoweringError(
       `canonical pointer-map method requires ${count} typed parameters`,
     );
   }
-  return types as readonly Node[];
+  return types;
 }
 
 function copyKey(
-  factory: NodeFactory,
+  factory: TargetFactory,
   value: Node,
   plan: DirectEntryMethodPlan,
 ): Node {
@@ -370,7 +355,7 @@ function copyKey(
 }
 
 function copyValue(
-  factory: NodeFactory,
+  factory: TargetFactory,
   value: Node,
   plan: DirectEntryMethodPlan,
 ): Node {
@@ -382,11 +367,10 @@ function copyValue(
   );
 }
 
-function arrayLiteral(factory: NodeFactory, elements: readonly Node[]): Node {
+function arrayLiteral(factory: TargetFactory, elements: readonly Node[]): Node {
   return required(
-    NewArrayLiteralExpression(
-      factory,
-      NodeFactory_NewNodeList(factory, [...elements]),
+    factory.createArrayLiteralExpression(
+      factory.createNodeList([...elements]),
       false,
     ),
     "canonical pointer-map array literal",
@@ -394,18 +378,17 @@ function arrayLiteral(factory: NodeFactory, elements: readonly Node[]): Node {
 }
 
 function arithmetic(
-  factory: NodeFactory,
+  factory: TargetFactory,
   left: Node,
   operator: number,
   right: Node,
 ): Node {
   return required(
-    NewBinaryExpression(
-      factory,
+    factory.createBinaryExpression(
       undefined,
       left,
       undefined,
-      NewToken(factory, operator),
+      factory.createToken(operator),
       right,
     ),
     "canonical pointer-map count arithmetic",
@@ -413,18 +396,18 @@ function arithmetic(
 }
 
 function returnStatement(
-  factory: NodeFactory,
+  factory: TargetFactory,
   expression: Node | undefined,
 ): Node {
   return required(
-    NewReturnStatement(factory, expression),
+    factory.createReturnStatement(expression),
     "canonical pointer-map return statement",
   );
 }
 
-function keyword(factory: NodeFactory, kind: number): Node {
+function keyword(factory: TargetFactory, kind: number): Node {
   return required(
-    NewKeywordExpression(factory, kind),
+    factory.createKeywordExpression(kind),
     "canonical pointer-map keyword expression",
   );
 }

@@ -22,11 +22,11 @@ for (const optimize of [false, true]) {
   test(`shared memory facts lower on the same tree with exact aliases, optimize=${optimize}`, () => {
     const fixture = memoryFixture(roundTrip);
     const lowered = lowerMemoryFixture(fixture, optimize);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "uint32Layout"), 1);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "uint8Layout"), 1);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "reinterpretRawPointer"), 1);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "memoryLayout"), 0);
-    assert.deepEqual(importModules(fixture.source, lowered.sourceFile), ["@tsonic/typescript-runtime"]);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "uint32Layout"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "uint8Layout"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "reinterpretRawPointer"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "memoryLayout"), 0);
+    assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), ["@tsonic/typescript-runtime"]);
   });
 }
 
@@ -40,7 +40,7 @@ test("a selected memory operation without its shared fact fails during planning"
   const facts = fixture.source.sourceFacts;
   const source = { ...fixture.source, sourceFacts: {
     ...facts,
-    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsonic/tsts").ExtensionFactKey<T>): T | undefined {
+    getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsoniclang/tsts").ExtensionFactKey<T>): T | undefined {
       return Object.is(key, tsonicRawMemoryOperationFactKey) ? undefined : facts.getFact(subject, key);
     },
   } };
@@ -68,7 +68,7 @@ test("same-spelled local functions remain ordinary calls", () => {
     export const result = local();
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "toRawPointer"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "toRawPointer"), 1);
 });
 
 test("immutable ABI and layout aliases retain the selected facts", () => {
@@ -82,7 +82,7 @@ test("immutable ABI and layout aliases retain the selected facts", () => {
     export const result = hashRawPointer(raw);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.deepEqual(importModules(fixture.source, lowered.sourceFile), ["@tsonic/typescript-runtime"]);
+  assert.deepEqual(importModules(lowered.syntax, lowered.sourceFile), ["@tsonic/typescript-runtime"]);
 });
 
 test("observable ABI comparisons cannot be erased", () => {
@@ -103,7 +103,7 @@ test("scalar layouts follow finalized authored alias dependencies", () => {
     export const raw = toRawPointer(addressOf(count), word);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "uint32Layout"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "uint32Layout"), 1);
 });
 
 for (const [name, expression] of [

@@ -1,4 +1,4 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 import {
   readTsonicDataLayout, readTsonicMemoryLayout, readTsonicMemoryLayoutQuery,

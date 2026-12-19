@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Node, SourceFile } from "@tsonic/tsts";
-import {
-  AsBinaryExpression,
-  AsNewExpression,
-  AsPropertyAccessExpression,
-  IsBinaryExpression,
-  IsClassDeclaration,
-  IsNewExpression,
-  IsPropertyAccessExpression,
-} from "@tsonic/tsts/target-ast";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -45,19 +36,19 @@ export const result = [
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(result.operationCount, 9);
-  assert.deepEqual(importModules(fixture.source, result.sourceFile), [
+  assert.deepEqual(importModules(result.syntax, result.sourceFile), [
     "@tsonic/typescript-runtime",
   ]);
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "location"), 0);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "location"), 0);
 
   const rootClass = classNamed(
-    fixture.source,
+    result.syntax,
     result.sourceFile,
     "$RootLocation",
   );
   assert.equal(
     countConstructionsNamed(
-      fixture.source,
+      result.syntax,
       result.sourceFile,
       "$RootLocation",
     ),
@@ -65,18 +56,18 @@ export const result = [
   );
   assert.equal(
     assignmentValueKind(
-      fixture.source,
+      result.syntax,
       rootClass,
       "storageIdentity",
     ),
     "KindThisKeyword",
   );
   assert.equal(
-    assignmentValueKind(fixture.source, rootClass, "storageKey"),
+    assignmentValueKind(result.syntax, rootClass, "storageKey"),
     "KindVoidExpression",
   );
   assert.equal(
-    assignmentValueText(fixture.source, rootClass, "value"),
+    assignmentValueText(result.syntax, rootClass, "value"),
     "initial",
   );
 });
@@ -92,18 +83,18 @@ export const result = [$RootLocation, first, second];
 `);
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
-  classNamed(fixture.source, result.sourceFile, "$RootLocation");
-  classNamed(fixture.source, result.sourceFile, "$RootLocation2");
+  classNamed(result.syntax, result.sourceFile, "$RootLocation");
+  classNamed(result.syntax, result.sourceFile, "$RootLocation2");
   assert.equal(
     countConstructionsNamed(
-      fixture.source,
+      result.syntax,
       result.sourceFile,
       "$RootLocation2",
     ),
     2,
   );
-  assert.equal(countCallsNamed(fixture.source, result.sourceFile, "location"), 0);
-  assert.deepEqual(importModules(fixture.source, result.sourceFile), []);
+  assert.equal(countCallsNamed(result.syntax, result.sourceFile, "location"), 0);
+  assert.deepEqual(importModules(result.syntax, result.sourceFile), []);
 });
 
 test("omits the root-location class when no allocation retains it", () => {
@@ -114,20 +105,20 @@ export type NumberPointer = Pointer<number>;
   const result = lowerPointers(fixture.source, fixture.sourceFile);
 
   assert.equal(
-    countClassesNamed(fixture.source, result.sourceFile, "$RootLocation"),
+    countClassesNamed(result.syntax, result.sourceFile, "$RootLocation"),
     0,
   );
 });
 
 function classNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): Node {
   let found: Node | undefined;
   visit(source, sourceFile, (node) => {
     if (
-      IsClassDeclaration(node) &&
+      source.ast.is.IsClassDeclaration(node) &&
       source.ast.text(source.ast.name(node)) === name
     ) {
       assert.equal(found, undefined, `duplicate class '${name}'`);
@@ -139,14 +130,14 @@ function classNamed(
 }
 
 function countClassesNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
     if (
-      IsClassDeclaration(node) &&
+      source.ast.is.IsClassDeclaration(node) &&
       source.ast.text(source.ast.name(node)) === name
     ) {
       count += 1;
@@ -156,16 +147,16 @@ function countClassesNamed(
 }
 
 function countConstructionsNamed(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   sourceFile: SourceFile,
   name: string,
 ): number {
   let count = 0;
   visit(source, sourceFile, (node) => {
-    if (!IsNewExpression(node)) {
+    if (!source.ast.is.IsNewExpression(node)) {
       return;
     }
-    const expression = AsNewExpression(node)?.Expression;
+    const expression = source.ast.as.AsNewExpression(node)?.Expression;
     if (expression !== undefined && source.ast.text(expression) === name) {
       count += 1;
     }
@@ -174,7 +165,7 @@ function countConstructionsNamed(
 }
 
 function assignmentValueKind(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   propertyName: string,
 ): string {
@@ -182,7 +173,7 @@ function assignmentValueKind(
 }
 
 function assignmentValueText(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   propertyName: string,
 ): string {
@@ -190,24 +181,24 @@ function assignmentValueText(
 }
 
 function assignmentValue(
-  source: TargetSourceProgram,
+  source: Pick<TargetSourceProgram, "ast">,
   root: Node,
   propertyName: string,
 ): Node {
   let found: Node | undefined;
   visit(source, root, (node) => {
     if (
-      !IsBinaryExpression(node) ||
+      !source.ast.is.IsBinaryExpression(node) ||
       source.ast.operatorKindName(node) !== "KindEqualsToken"
     ) {
       return;
     }
-    const binary = AsBinaryExpression(node);
+    const binary = source.ast.as.AsBinaryExpression(node);
     const left = binary?.Left;
     if (
       left === undefined ||
-      !IsPropertyAccessExpression(left) ||
-      source.ast.text(AsPropertyAccessExpression(left)?.name) !== propertyName
+      !source.ast.is.IsPropertyAccessExpression(left) ||
+      source.ast.text(source.ast.as.AsPropertyAccessExpression(left)?.name) !== propertyName
     ) {
       return;
     }

@@ -1,23 +1,10 @@
-import type { Node, SourceFile } from "@tsonic/tsts";
-import type { TargetSourceProgram } from "@tsonic/target-api/source";
+import type { Node, SourceFile } from "@tsoniclang/tsts";
 import {
-  AsClassDeclaration,
-  AsNewExpression,
-  AsPropertyAccessExpression,
-  IsClassDeclaration,
-  IsConstructorDeclaration,
-  IsExportSpecifier,
-  IsImportSpecifier,
-  IsNewExpression,
-  IsPropertyAccessExpression,
-  IsPropertyDeclaration,
-  IsSpreadElement,
-  IsTypeQueryNode,
-  IsTypeReferenceNode,
   KindClassDeclaration,
   KindNewExpression,
   KindPropertyAccessExpression,
-} from "@tsonic/tsts/target-ast";
+} from "@tsoniclang/tsts";
+import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { TargetProgramIndex } from "../program-index.js";
 import type { SourceIdentityResolver } from "../occurrence.js";
@@ -175,14 +162,14 @@ function collectCandidates(
 ): readonly Candidate[] {
   const candidates: Candidate[] = [];
   for (const declaration of program.nodesOfKind(KindClassDeclaration)) {
-    if (!IsClassDeclaration(declaration)) {
+    if (!source.ast.is.IsClassDeclaration(declaration)) {
       throw new Error("class index contains a non-class node");
     }
     const resolution = resolveShape(declaration);
     if (resolution.kind !== "proved") {
       continue;
     }
-    const classDeclaration = AsClassDeclaration(declaration);
+    const classDeclaration = source.ast.as.AsClassDeclaration(declaration);
     if (
       classDeclaration?.name === undefined ||
       source.navigation.sourceReferenceFor(classDeclaration.name)?.declaration !==
@@ -206,11 +193,11 @@ function classMemberRetention(
     return "observable-class-value";
   }
   for (const member of source.ast.members(candidate.declaration)) {
-    if (member === undefined || IsConstructorDeclaration(member)) {
+    if (member === undefined || source.ast.is.IsConstructorDeclaration(member)) {
       continue;
     }
     if (
-      !IsPropertyDeclaration(member) ||
+      !source.ast.is.IsPropertyDeclaration(member) ||
       !source.ast.hasModifierKind(member, "ambient") ||
       source.ast.body(member) !== undefined ||
       source.ast.children(member).some((child) =>
@@ -238,7 +225,7 @@ function indexCandidateUses(
   ] as const));
   const constructionOwner = new Map<Node, Node>();
   for (const node of program.nodesOfKind(KindNewExpression)) {
-    const construction = AsNewExpression(node);
+    const construction = source.ast.as.AsNewExpression(node);
     const target = construction?.Expression;
     const declaration = source.navigation.sourceReferenceFor(target)?.declaration;
     const owner = declaration === undefined ? undefined : byDeclaration.get(declaration);
@@ -254,7 +241,7 @@ function indexCandidateUses(
   }
   const projectionOwner = new Map<Node, Node>();
   for (const node of program.nodesOfKind(KindPropertyAccessExpression)) {
-    const access = AsPropertyAccessExpression(node);
+    const access = source.ast.as.AsPropertyAccessExpression(node);
     const property = source.semantics.forNode(node)
       .operations.propertyAccess(node);
     const declaration = property?.selectedDeclaration;
@@ -335,14 +322,14 @@ function constructionIsExact(
   declaration: Node,
 ): boolean {
   const candidate = candidates.find((entry) => entry.declaration === declaration);
-  const construction = AsNewExpression(node);
+  const construction = source.ast.as.AsNewExpression(node);
   const argument = construction?.Arguments?.Nodes[0];
   if (
     candidate === undefined ||
     construction === undefined ||
     argument === undefined ||
     construction.Arguments?.Nodes.length !== 1 ||
-    IsSpreadElement(argument)
+    source.ast.is.IsSpreadElement(argument)
   ) {
     return false;
   }
@@ -378,15 +365,15 @@ function auditClassReferences(
   for (const reference of source.navigation.referencesToDeclaration(
     candidate.declaration,
   )) {
-    const importSpecifier = ancestor(source, reference, IsImportSpecifier);
+    const importSpecifier = ancestor(source, reference, source.ast.is.IsImportSpecifier);
     if (importSpecifier !== undefined) {
       continue;
     }
-    const exportSpecifier = ancestor(source, reference, IsExportSpecifier);
+    const exportSpecifier = ancestor(source, reference, source.ast.is.IsExportSpecifier);
     if (exportSpecifier !== undefined) {
       continue;
     }
-    const construction = ancestor(source, reference, IsNewExpression);
+    const construction = ancestor(source, reference, source.ast.is.IsNewExpression);
     if (
       construction !== undefined &&
       constructionOwner.get(construction) === candidate.declaration
@@ -412,7 +399,7 @@ function auditFieldReferences(
   for (const reference of source.navigation.referencesToDeclaration(
     candidate.proof.parameterDeclaration,
   )) {
-    const projection = ancestor(source, reference, IsPropertyAccessExpression);
+    const projection = ancestor(source, reference, source.ast.is.IsPropertyAccessExpression);
     if (
       projection === undefined ||
       projectionOwner.get(projection) !== candidate.declaration
@@ -428,10 +415,10 @@ function plainTypeReference(
 ): Node | undefined {
   let current: Node | undefined = reference;
   while (current !== undefined) {
-    if (IsTypeQueryNode(current)) {
+    if (source.ast.is.IsTypeQueryNode(current)) {
       return undefined;
     }
-    if (IsTypeReferenceNode(current)) {
+    if (source.ast.is.IsTypeReferenceNode(current)) {
       return current;
     }
     current = source.ast.parent(current);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
 
 import { createTargetProgramIndex } from "../program-index.js";
 import {
@@ -30,7 +30,7 @@ test("specializes a closed identity callable parameter and every caller", () => 
     "closed-direct",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
   const kernel = functionNamed(fixture, result.sourceFile, "kernel");
 
   assert.equal(plan.identityCallables.candidateCount, 1);
@@ -39,7 +39,7 @@ test("specializes a closed identity callable parameter and every caller", () => 
   assert.equal(result.callableParameterCount, 1);
   assert.equal(result.callableArgumentCount, 2);
   assert.equal(result.callableInvocationCount, 1);
-  assert.equal(fixture.source.ast.parameters(kernel).length, 1);
+  assert.equal(fixture.syntax.ast.parameters(kernel).length, 1);
   assert.deepEqual(callArgumentCounts(fixture, result.sourceFile, "kernel"), [1, 1]);
   assert.deepEqual(callArgumentCounts(fixture, result.sourceFile, "copy"), []);
 });
@@ -57,7 +57,7 @@ test("keeps an identity callable that widens the actual input", () => {
     "closed-direct",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
   assert.equal(plan.identityCallables.retainedCount, 1);
   assert.deepEqual(callArgumentCounts(fixture, result.sourceFile, "kernel"), [1]);
   assert.deepEqual(callArgumentCounts(fixture, result.sourceFile, "copy"), [1]);
@@ -87,7 +87,7 @@ export const result = kernel<number>(identity, new Values<number>(41));
     "closed-direct",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.identityCallables.candidateCount, 1);
   assert.equal(plan.identityCallables.optimizedCount, 0);
@@ -95,7 +95,7 @@ export const result = kernel<number>(identity, new Values<number>(41));
     "nonidentity-contract",
   ]);
   assert.equal(
-    fixture.source.ast.parameters(
+    fixture.syntax.ast.parameters(
       functionNamed(fixture, result.sourceFile, "kernel"),
     ).length,
     2,
@@ -114,7 +114,7 @@ test("preserves an identity callable unless the complete family is selected", ()
     "preserve",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.identityCallables.candidateCount, 1);
   assert.equal(plan.identityCallables.optimizedCount, 0);
@@ -153,20 +153,20 @@ export const second = kernel((value: number): number => value, 42);
     fixtureSourceIdentityFor(fixture.source),
   );
   const lowered = [...fixture.source.navigation.sourceFiles].map((sourceFile) =>
-    lowerRepresentationProjections(sourceFile, plan)
+    lowerRepresentationProjections(fixture.syntax, sourceFile, plan)
   );
   const kernelFile = lowered.find((result) =>
-    fixture.source.ast.getFileName(result.sourceFile) === "/src/kernel.ts"
+    fixture.syntax.ast.getFileName(result.sourceFile) === "/src/kernel.ts"
   );
   const callerFile = lowered.find((result) =>
-    fixture.source.ast.getFileName(result.sourceFile) === "/src/index.ts"
+    fixture.syntax.ast.getFileName(result.sourceFile) === "/src/index.ts"
   );
 
   assert.ok(kernelFile !== undefined);
   assert.ok(callerFile !== undefined);
   assert.equal(plan.identityCallables.optimizedCount, 1);
   assert.equal(
-    fixture.source.ast.parameters(
+    fixture.syntax.ast.parameters(
       functionNamed(fixture, kernelFile.sourceFile, "kernel"),
     ).length,
     1,
@@ -220,7 +220,7 @@ test("retains the complete callable family at every open boundary", () => {
       "closed-direct",
       fixtureSourceIdentityFor(fixture.source),
     );
-    const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+    const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
     assert.equal(plan.identityCallables.optimizedCount, 0, fixtureCase.reason);
     assert.deepEqual(
       plan.identityCallables.fallbackReasons.map((entry) => entry.reason),
@@ -249,7 +249,7 @@ test("retains a callable supplied through a non-function declaration", () => {
     "closed-direct",
     fixtureSourceIdentityFor(fixture.source),
   );
-  const result = lowerRepresentationProjections(fixture.sourceFile, plan);
+  const result = lowerRepresentationProjections(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.identityCallables.optimizedCount, 0);
   assert.deepEqual(plan.identityCallables.fallbackReasons.map((entry) => entry.reason), [
@@ -265,10 +265,10 @@ function functionNamed(
   name: string,
 ): Node {
   let selected: Node | undefined;
-  visit(fixture.source, root, (node) => {
+  visit(fixture.syntax, root, (node) => {
     if (
-      fixture.source.ast.is.IsFunctionDeclaration(node) &&
-      fixture.source.ast.text(fixture.source.ast.name(node)) === name
+      fixture.syntax.ast.is.IsFunctionDeclaration(node) &&
+      fixture.syntax.ast.text(fixture.syntax.ast.name(node)) === name
     ) {
       selected = node;
     }
@@ -283,12 +283,12 @@ function callArgumentCounts(
   name: string,
 ): readonly number[] {
   const counts: number[] = [];
-  visit(fixture.source, root, (node) => {
-    const call = fixture.source.ast.as.AsCallExpression(node);
+  visit(fixture.syntax, root, (node) => {
+    const call = fixture.syntax.ast.as.AsCallExpression(node);
     if (
       call?.Expression !== undefined &&
-      fixture.source.ast.is.IsIdentifier(call.Expression) &&
-      fixture.source.ast.text(call.Expression) === name
+      fixture.syntax.ast.is.IsIdentifier(call.Expression) &&
+      fixture.syntax.ast.text(call.Expression) === name
     ) {
       counts.push(call.Arguments?.Nodes.length ?? 0);
     }

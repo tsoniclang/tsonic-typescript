@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { createCompilerSessionFromFiles } from "@tsonic/tsts";
+import { checkProject } from "@tsoniclang/tsts";
 import type {
   TargetCompileInput,
   TargetSourcePackageGraph,
@@ -23,9 +23,11 @@ import { compileTypeScriptTarget } from "./typescript-backend.js";
 
 export function checkedSource(files: Readonly<Record<string, string>>) {
   const rootFiles = Object.keys(files).sort();
-  const session = createCompilerSessionFromFiles({
+  const compilation = checkProject({
+    includeBundledLibraries: true,
+    useCaseSensitiveFileNames: true,
     currentDirectory: "/project",
-    files,
+    files: new Map(Object.entries(files)),
     rootFiles,
     compilerOptions: {
       module: "esnext",
@@ -34,7 +36,8 @@ export function checkedSource(files: Readonly<Record<string, string>>) {
       target: "es2022",
     },
   });
-  const checked = session.checkSource();
+  assert.equal(compilation.kind, "program");
+  const checked = compilation.program;
   assert.equal(checked.diagnostics.length, 0);
   assert.equal(checked.extensionDiagnostics.length, 0);
   return createTargetSourceProgram(checked);

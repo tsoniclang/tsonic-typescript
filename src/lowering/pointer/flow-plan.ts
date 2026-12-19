@@ -1,8 +1,4 @@
-import type {
-  PointerOperationFact,
-  Node,
-  SourceFile,
-} from "@tsonic/tsts";
+import type { Node, PointerOperationFact, SourceFile } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {

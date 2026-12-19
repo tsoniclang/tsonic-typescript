@@ -1,19 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  AsPropertyAccessExpression,
-  AsImportSpecifier,
-  AsVariableDeclaration,
-  IsClassDeclaration,
-  IsImportSpecifier,
-  IsNewExpression,
-  IsPropertyAccessExpression,
-  IsTypeReferenceNode,
-  IsVariableDeclaration,
-  IsVoidExpression,
-} from "@tsonic/tsts/target-ast";
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import {
@@ -41,7 +29,7 @@ export const result = new Mode(42).value;
   );
   const transformed = new Map(fixture.source.sourceFiles.map((sourceFile) => [
     fixture.source.ast.getFileName(sourceFile),
-    lowerScalarRepresentations(sourceFile, plan).sourceFile,
+    lowerScalarRepresentations(fixture.syntax, sourceFile, plan).sourceFile,
   ]));
   const mode = transformed.get("/src/mode.ts");
   const index = transformed.get("/src/index.ts");
@@ -51,22 +39,22 @@ export const result = new Mode(42).value;
   assert.equal(plan.scalarClassCandidateCount, 1);
   assert.equal(plan.loweredScalarClassCount, 1);
   assert.equal(plan.retainedScalarClassCount, 0);
-  assert.equal(countNodes(fixture.source, mode, IsClassDeclaration), 0);
-  assert.equal(countNodes(fixture.source, mode, IsVariableDeclaration), 1);
-  assert.equal(countNodes(fixture.source, mode, IsVoidExpression), 1);
-  assert.equal(countNodes(fixture.source, index, IsNewExpression), 0);
-  assert.equal(countNodes(fixture.source, index, IsPropertyAccessExpression), 0);
+  assert.equal(countNodes(fixture.syntax, mode, fixture.syntax.ast.is.IsClassDeclaration), 0);
+  assert.equal(countNodes(fixture.syntax, mode, fixture.syntax.ast.is.IsVariableDeclaration), 1);
+  assert.equal(countNodes(fixture.syntax, mode, fixture.syntax.ast.is.IsVoidExpression), 1);
+  assert.equal(countNodes(fixture.syntax, index, fixture.syntax.ast.is.IsNewExpression), 0);
+  assert.equal(countNodes(fixture.syntax, index, fixture.syntax.ast.is.IsPropertyAccessExpression), 0);
   let sentinelName: string | undefined;
   let importIsTypeOnly: boolean | undefined;
-  visit(fixture.source, mode, (node) => {
-    const declaration = AsVariableDeclaration(node);
+  visit(fixture.syntax, mode, (node) => {
+    const declaration = fixture.syntax.ast.as.AsVariableDeclaration(node);
     if (declaration?.name !== undefined) {
-      sentinelName = fixture.source.ast.text(declaration.name);
+      sentinelName = fixture.syntax.ast.text(declaration.name);
     }
   });
-  visit(fixture.source, index, (node) => {
-    if (IsImportSpecifier(node)) {
-      importIsTypeOnly = AsImportSpecifier(node)?.IsTypeOnly;
+  visit(fixture.syntax, index, (node) => {
+    if (fixture.syntax.ast.is.IsImportSpecifier(node)) {
+      importIsTypeOnly = fixture.syntax.ast.as.AsImportSpecifier(node)?.IsTypeOnly;
     }
   });
   assert.equal(sentinelName, "Mode");
@@ -83,7 +71,7 @@ export const result = selected.value;
     fixture.source,
     "closed-direct",
   );
-  const result = lowerScalarRepresentations(fixture.sourceFile, plan);
+  const result = lowerScalarRepresentations(fixture.syntax, fixture.sourceFile, plan);
 
   assert.equal(plan.scalarClassCandidateCount, 1);
   assert.equal(plan.loweredScalarClassCount, 0);
@@ -92,8 +80,8 @@ export const result = selected.value;
     plan.scalarClassFallbackReasons.map((entry) => entry.reason),
     ["observable-class-value"],
   );
-  assert.equal(countNodes(fixture.source, result.sourceFile, IsClassDeclaration), 1);
-  assert.equal(countNodes(fixture.source, result.sourceFile, IsNewExpression), 1);
+  assert.equal(countNodes(fixture.syntax, result.sourceFile, fixture.syntax.ast.is.IsClassDeclaration), 1);
+  assert.equal(countNodes(fixture.syntax, result.sourceFile, fixture.syntax.ast.is.IsNewExpression), 1);
 });
 
 test("rewrites closed type references and immutable stored scalar flows", () => {
@@ -106,12 +94,13 @@ export const result = new Mode(42).value;
     "closed-direct",
   );
   const closedResult = lowerScalarRepresentations(
+    closed.syntax,
     closed.sourceFile,
     closedPlan,
   );
   assert.equal(closedPlan.loweredScalarClassCount, 1);
   assert.equal(
-    countNodes(closed.source, closedResult.sourceFile, IsTypeReferenceNode),
+    countNodes(closed.syntax, closedResult.sourceFile, closed.syntax.ast.is.IsTypeReferenceNode),
     0,
   );
 
@@ -124,19 +113,20 @@ export const result = selected.value;
     "closed-direct",
   );
   const storedResult = lowerScalarRepresentations(
+    stored.syntax,
     stored.sourceFile,
     storedPlan,
   );
   assert.equal(storedPlan.loweredScalarClassCount, 1);
   assert.equal(storedPlan.retainedScalarClassCount, 0);
-  assert.equal(countNodes(stored.source, storedResult.sourceFile, IsClassDeclaration), 0);
-  assert.equal(countNodes(stored.source, storedResult.sourceFile, IsNewExpression), 0);
+  assert.equal(countNodes(stored.syntax, storedResult.sourceFile, stored.syntax.ast.is.IsClassDeclaration), 0);
+  assert.equal(countNodes(stored.syntax, storedResult.sourceFile, stored.syntax.ast.is.IsNewExpression), 0);
   assert.equal(
-    countNodes(stored.source, storedResult.sourceFile, IsPropertyAccessExpression),
+    countNodes(stored.syntax, storedResult.sourceFile, stored.syntax.ast.is.IsPropertyAccessExpression),
     0,
   );
   assert.equal(
-    countNodes(stored.source, storedResult.sourceFile, IsTypeReferenceNode),
+    countNodes(stored.syntax, storedResult.sourceFile, stored.syntax.ast.is.IsTypeReferenceNode),
     0,
   );
 });
@@ -171,7 +161,7 @@ export const result = selected.value;
 `);
   let receiver: Node | undefined;
   visit(fixture.source, fixture.sourceFile, (node) => {
-    const access = AsPropertyAccessExpression(node);
+    const access = fixture.source.ast.as.AsPropertyAccessExpression(node);
     if (
       receiver === undefined &&
       access?.Expression !== undefined &&

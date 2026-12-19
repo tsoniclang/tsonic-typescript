@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
-import type { Node } from "@tsonic/tsts";
-import {
-  AsNewExpression,
-  AsExpressionWithTypeArguments,
-  IsExpressionWithTypeArguments,
-  IsClassDeclaration,
-  IsNewExpression,
-} from "@tsonic/tsts/target-ast";
+import type { Node } from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,
@@ -36,14 +30,14 @@ export const result = hashPointer(pointer);
   assert.equal(plan.optimizedProjectedPropertyLocationCount, 1);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const constructions = newExpressionsNamed(
-    fixture, lowered.sourceFile, "$ProjectedPropertyLocation",
+    lowered.syntax, lowered.sourceFile, "$ProjectedPropertyLocation",
   );
   assert.equal(constructions.length, 1);
-  const converters = AsNewExpression(constructions[0])?.Arguments?.Nodes.slice(2) ?? [];
+  const converters = lowered.syntax.ast.as.AsNewExpression(constructions[0])?.Arguments?.Nodes.slice(2) ?? [];
   assert.equal(converters.length, 2);
   for (const converter of converters) {
-    assert.equal(IsExpressionWithTypeArguments(converter), true);
-    assert.equal(AsExpressionWithTypeArguments(converter)?.TypeArguments?.Nodes.length, 1);
+    assert.equal(lowered.syntax.ast.is.IsExpressionWithTypeArguments(converter), true);
+    assert.equal(lowered.syntax.ast.as.AsExpressionWithTypeArguments(converter)?.TypeArguments?.Nodes.length, 1);
   }
 });
 
@@ -82,14 +76,14 @@ export const after = [record.value, values[0], $ProjectedPropertyLocation];
 
   assert.equal(plan.optimizedProjectedPropertyLocationCount, 2);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "propertyLocation"), 0);
-  assert.deepEqual(generatedClassNames(fixture, lowered.sourceFile), [
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "propertyLocation"), 0);
+  assert.deepEqual(generatedClassNames(lowered.syntax, lowered.sourceFile), [
     "$ProjectedPropertyLocation2",
   ]);
   assert.equal(
     newExpressionsNamed(
-      fixture,
+      lowered.syntax,
       lowered.sourceFile,
       "$ProjectedPropertyLocation2",
     ).length,
@@ -127,14 +121,14 @@ export { trace };
   assert.equal(plan.optimizedProjectedPropertyLocationCount, 1);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   const constructions = newExpressionsNamed(
-    fixture,
+    lowered.syntax,
     lowered.sourceFile,
     "$ProjectedPropertyLocation",
   );
   assert.equal(constructions.length, 1);
-  const arguments_ = AsNewExpression(constructions[0])?.Arguments?.Nodes ?? [];
+  const arguments_ = lowered.syntax.ast.as.AsNewExpression(constructions[0])?.Arguments?.Nodes ?? [];
   assert.deepEqual(
-    arguments_.map((argument) => callName(fixture, argument)),
+    arguments_.map((argument) => callName(lowered.syntax, argument)),
     ["owner", "key", "from", "to"],
   );
 });
@@ -178,10 +172,10 @@ export const result = hashPointer(projected);
     assert.equal(plan.optimizedProjectedPropertyLocationCount, 0);
     const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
     assert.equal(
-      countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"),
+      countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"),
       1,
     );
-    assert.deepEqual(generatedClassNames(fixture, lowered.sourceFile), []);
+    assert.deepEqual(generatedClassNames(lowered.syntax, lowered.sourceFile), []);
   }
 });
 
@@ -229,7 +223,7 @@ ${sourceText}`, {}, { noUncheckedIndexedAccess });
       assert.equal(plan.optimizedProjectedPropertyLocationCount, 0);
       const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
       assert.equal(
-        countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 1,
+        countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 1,
       );
     }
   }
@@ -256,42 +250,42 @@ export function projected<T>(values: (T | undefined)[], initial: T) {
     assert.equal(plan.optimizedProjectedPropertyLocationCount, 2);
     const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
     assert.equal(
-      countCallsNamed(fixture.source, lowered.sourceFile, "projectLocation"), 0,
+      countCallsNamed(lowered.syntax, lowered.sourceFile, "projectLocation"), 0,
     );
   }
 });
 
 function generatedClassNames(
-  fixture: ReturnType<typeof checkedPointerFixture>,
+  syntax: Pick<TargetSourceProgram, "ast">,
   root: Node,
 ): readonly string[] {
   const names: string[] = [];
-  visit(fixture.source, root, (node) => {
-    if (!IsClassDeclaration(node)) {
+  visit(syntax, root, (node) => {
+    if (!syntax.ast.is.IsClassDeclaration(node)) {
       return;
     }
-    const name = fixture.source.ast.name(node);
-    if (name !== undefined && fixture.source.ast.text(name).startsWith(
+    const name = syntax.ast.name(node);
+    if (name !== undefined && syntax.ast.text(name).startsWith(
       "$ProjectedPropertyLocation",
     )) {
-      names.push(fixture.source.ast.text(name));
+      names.push(syntax.ast.text(name));
     }
   });
   return names;
 }
 
 function newExpressionsNamed(
-  fixture: ReturnType<typeof checkedPointerFixture>,
+  syntax: Pick<TargetSourceProgram, "ast">,
   root: Node,
   name: string,
 ): readonly Node[] {
   const selected: Node[] = [];
-  visit(fixture.source, root, (node) => {
-    if (!IsNewExpression(node)) {
+  visit(syntax, root, (node) => {
+    if (!syntax.ast.is.IsNewExpression(node)) {
       return;
     }
-    const expression = AsNewExpression(node)?.Expression;
-    if (expression !== undefined && fixture.source.ast.text(expression) === name) {
+    const expression = syntax.ast.as.AsNewExpression(node)?.Expression;
+    if (expression !== undefined && syntax.ast.text(expression) === name) {
       selected.push(node);
     }
   });
@@ -299,14 +293,14 @@ function newExpressionsNamed(
 }
 
 function callName(
-  fixture: ReturnType<typeof checkedPointerFixture>,
+  syntax: Pick<TargetSourceProgram, "ast">,
   node: Node | undefined,
 ): string | undefined {
-  if (node === undefined || !fixture.source.ast.is.IsCallExpression(node)) {
+  if (node === undefined || !syntax.ast.is.IsCallExpression(node)) {
     return undefined;
   }
-  const expression = fixture.source.ast.as.AsCallExpression(node)?.Expression;
-  return expression === undefined ? undefined : fixture.source.ast.text(expression);
+  const expression = syntax.ast.as.AsCallExpression(node)?.Expression;
+  return expression === undefined ? undefined : syntax.ast.text(expression);
 }
 
 interface ScenarioResult {

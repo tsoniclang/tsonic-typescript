@@ -1,15 +1,10 @@
+import type { Node, PointerOperationFact, RawPointerOperationFact, SourceFile } from "@tsoniclang/tsts";
 import {
   pointerFactKey,
   pointerOperationFactKey,
   rawPointerFactKey,
   rawPointerOperationFactKey,
-} from "@tsonic/tsts";
-import type {
-  Node,
-  PointerOperationFact,
-  RawPointerOperationFact,
-  SourceFile,
-} from "@tsonic/tsts";
+} from "@tsoniclang/tsts";
 import type { TargetSourceProgram } from "@tsonic/target-api/source";
 
 import type { TargetProgramIndex } from "../program-index.js";
@@ -139,7 +134,7 @@ export function createPointerLoweringPlan(
   const pointerTypes = new Set<Node>();
   const rawPointerOperations = new Map<Node, RawPointerOperationFact>();
   const rawPointerTypes = new Set<Node>();
-  const selectedMarkerRoots: Node[] = [];
+  const selectedMarkerRoots = new Map<Node, Node>();
   const bindingsByDeclaration = new Map<Node, MutableLocationBinding>();
   const directObjectReplacements = new Map<Node, DirectObjectReplacement>();
   const projectedPropertyLocations = new Map<
@@ -192,7 +187,7 @@ export function createPointerLoweringPlan(
           flowPlan,
         );
       }
-      selectedMarkerRoots.push(requireCallTarget(source, node));
+      selectedMarkerRoots.set(node, requireCallTarget(source, node));
     }
     const rawPointerOperation = source.sourceFacts.getFact(
       node,
@@ -213,7 +208,7 @@ export function createPointerLoweringPlan(
       }
       rawPointerOperations.set(node, rawPointerOperation);
       usesRuntimeValue = true;
-      selectedMarkerRoots.push(requireCallTarget(source, node));
+      selectedMarkerRoots.set(node, requireCallTarget(source, node));
     }
     const pointerFact = source.sourceFacts.getFact(node, pointerFactKey);
     if (source.ast.is.IsTypeReferenceNode(node) && pointerFact !== undefined) {
@@ -225,7 +220,7 @@ export function createPointerLoweringPlan(
           "pointer type fact has no exact type-name syntax",
         );
       }
-      selectedMarkerRoots.push(typeReference.TypeName);
+      selectedMarkerRoots.set(node, typeReference.TypeName);
     }
     if (
       source.ast.is.IsTypeReferenceNode(node) &&
@@ -243,7 +238,7 @@ export function createPointerLoweringPlan(
           "raw-pointer type fact has no exact type-name syntax",
         );
       }
-      selectedMarkerRoots.push(typeReference.TypeName);
+      selectedMarkerRoots.set(node, typeReference.TypeName);
     }
   }
   for (const operation of operations.values()) {

@@ -22,7 +22,7 @@ for (const missing of ["address ABI", "raw location layout", "query layout", "me
       : missing === "memory domain" || missing === "identity domain" ? tsonicMemoryTypeFactKey : tsonicMemoryLayoutFactKey;
     const source = { ...fixture.source, sourceFacts: {
       ...facts,
-      getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsonic/tsts").ExtensionFactKey<T>): T | undefined {
+      getFact<T>(subject: Parameters<typeof facts.getFact>[0], key: import("@tsoniclang/tsts").ExtensionFactKey<T>): T | undefined {
         if (Object.is(key, hidden)) return undefined;
         return facts.getFact(subject, key);
       },

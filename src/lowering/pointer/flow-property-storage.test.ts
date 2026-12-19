@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  pointerOperationFactKey,
-  type PointerOperationFact,
-} from "@tsonic/tsts";
+import type { PointerOperationFact } from "@tsoniclang/tsts";
+import { pointerOperationFactKey } from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,
@@ -38,11 +36,11 @@ export function view(owner: Owner) { return addressOf(owner.item); }`,
     addresses: 1,
   };
   const plan = createFixturePointerFlowPlan(source, undefined, [field]);
-  const creator = lowerPointers(source, sourceFile, plan).sourceFile;
-  const visitor = lowerPointers(source, peer, plan).sourceFile;
-  assert.equal(countCallsNamed(source, creator, "stablePropertyLocation"), 1);
-  assert.equal(countCallsNamed(source, visitor, "nestedPropertyLocation"), 1);
-  assert.equal(countCallsNamed(source, visitor, "stablePropertyLocation"), 0);
+  const creator = lowerPointers(source, sourceFile, plan);
+  const visitor = lowerPointers(source, peer, plan);
+  assert.equal(countCallsNamed(creator.syntax, creator.sourceFile, "stablePropertyLocation"), 1);
+  assert.equal(countCallsNamed(visitor.syntax, visitor.sourceFile, "nestedPropertyLocation"), 1);
+  assert.equal(countCallsNamed(visitor.syntax, visitor.sourceFile, "stablePropertyLocation"), 0);
 });
 
 test("certified retained fields keep identity and reject write or declaration drift", () => {
@@ -66,7 +64,7 @@ export function read(first: Owner, second: Other): number {
       { document, owner, field: "item", addressDocument: document, addresses },
     ]);
     const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
-    return (name: string) => countCallsNamed(fixture.source, lowered.sourceFile, name);
+    return (name: string) => countCallsNamed(lowered.syntax, lowered.sourceFile, name);
   };
   const calls = configured();
   assert.equal(calls("stablePropertyLocation"), 1);
@@ -103,8 +101,8 @@ export type Peer = typeof Peer;`,
     const plan = createFixturePointerFlowPlan(source, undefined, [
       { document, owner: "Storage", field: "item", addressDocument, addresses: 1 },
     ]);
-    const lowered = lowerPointers(source, sourceFile, plan).sourceFile;
-    return (name: string) => countCallsNamed(source, lowered, name);
+    const lowered = lowerPointers(source, sourceFile, plan);
+    return (name: string) => countCallsNamed(lowered.syntax, lowered.sourceFile, name);
   };
   const declared = "export const Storage: { item: Item } = { item: new Item() };";
   const calls = configured(declared);
@@ -136,8 +134,8 @@ export const result = loadPointer(pointer).value;
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
 
   assertRepresentations(fixture, plan, "direct-object");
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "propertyLocation"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "loadPointer"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "propertyLocation"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "loadPointer"), 0);
 });
 
 test("keeps addressed property storage live when that property is written", () => {
@@ -157,7 +155,7 @@ export const result = loadPointer(pointer).value;
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
 
   assertRepresentations(fixture, plan, "location");
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "propertyLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "propertyLocation"), 1);
 });
 
 test("keeps a field live across a write through another structural declaration", () => {
@@ -177,7 +175,7 @@ export const result = loadPointer(pointer);
   const plan = createFixturePointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   assertRepresentations(fixture, plan, "location");
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "propertyLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "propertyLocation"), 1);
 });
 
 test("does not snapshot a fresh owner's field when the owner escapes through an alias", () => {
@@ -194,7 +192,7 @@ export const result = loadPointer(pointer).value;
   const plan = createFixturePointerFlowPlan(fixture.source);
   const lowered = lowerPointers(fixture.source, fixture.sourceFile, plan);
   assertRepresentations(fixture, plan, "location");
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "propertyLocation"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "propertyLocation"), 1);
 });
 
 test("a constructor can expose its receiver even with only one local use", () => {
@@ -228,7 +226,7 @@ export const result = loadPointer(pointer).value;
 
   assertRepresentations(fixture, plan, "location");
   assert.equal(
-    countCallsNamed(fixture.source, lowered.sourceFile, "nestedPropertyLocation"),
+    countCallsNamed(lowered.syntax, lowered.sourceFile, "nestedPropertyLocation"),
     1,
   );
 });

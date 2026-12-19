@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { KindIdentifier } from "@tsonic/tsts/target-ast";
-import type { Node } from "@tsonic/tsts";
+import type { Node } from "@tsoniclang/tsts";
+import { KindIdentifier } from "@tsoniclang/tsts";
 
 import {
   checkedPointerFixture,

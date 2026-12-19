@@ -13,9 +13,9 @@ for (const optimize of [false, true]) {
       export const result = [loadPointer(view), equalPointer(base, view)];
     `);
     const lowered = lowerMemoryFixture(fixture, optimize);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "viewPointer"), 0);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "viewLocation"), 1);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "sameLocation"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "viewPointer"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "viewLocation"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "sameLocation"), 1);
   });
 
   test(`field bindings lower without byte codecs, optimized=${optimize}`, () => {
@@ -34,12 +34,12 @@ for (const optimize of [false, true]) {
       export const result = equalPointer(addressOf(record.first), pointer);
     `);
     const lowered = lowerMemoryFixture(fixture, optimize);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "bindMemoryField"), 0);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "bindMemoryRecord"), 1);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "recordLayout"), 0);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "uint32Layout"), 0);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "boundFieldIdentity"), 2);
-    assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "sameLocation"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "bindMemoryField"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "bindMemoryRecord"), 1);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "recordLayout"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "uint32Layout"), 0);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "boundFieldIdentity"), 2);
+    assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "sameLocation"), 1);
   });
 }
 
@@ -49,8 +49,8 @@ test("same-spelled ordinary pointer views remain ordinary calls", () => {
     export const result = viewPointer(7);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "viewPointer"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "viewLocation"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "viewPointer"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "viewLocation"), 0);
 });
 
 test("field bindings use an imported exact layout and its declaration identities", () => {
@@ -73,8 +73,8 @@ test("field bindings use an imported exact layout and its declaration identities
     `,
   });
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "boundFieldIdentity"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "recordLayout"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "boundFieldIdentity"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "recordLayout"), 0);
 });
 
 test("an empty record binding does not demand an allocation or byte codec", () => {
@@ -85,8 +85,8 @@ test("an empty record binding does not demand an allocation or byte codec", () =
     export const result = bindMemoryRecord(layout);
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "bindMemoryRecord"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "identityLayout"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "bindMemoryRecord"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "identityLayout"), 0);
 });
 
 test("an inline record layout is metadata only at its exact binding operand", () => {
@@ -96,7 +96,7 @@ test("an inline record layout is metadata only at its exact binding operand", ()
     export const result = bindMemoryRecord((memoryLayout<Empty>(abi, 0, 1, 0)));
   `);
   const lowered = lowerMemoryFixture(fixture);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "bindMemoryRecord"), 1);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "memoryLayout"), 0);
-  assert.equal(countCallsNamed(fixture.source, lowered.sourceFile, "identityLayout"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "bindMemoryRecord"), 1);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "memoryLayout"), 0);
+  assert.equal(countCallsNamed(lowered.syntax, lowered.sourceFile, "identityLayout"), 0);
 });
