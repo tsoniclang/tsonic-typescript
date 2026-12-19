@@ -26,6 +26,7 @@ export interface SourceReferenceNavigation {
   declarationFor(node: Node | undefined): Node | undefined;
   referencesToDeclaration(declaration: Node | undefined): readonly Node[];
   referencesForSymbol(symbol: Symbol): readonly Node[];
+  isProjectSourceFile(file: SourceFile | undefined): boolean;
   isProjectDeclaration(node: Node | undefined): boolean;
 }
 
@@ -41,12 +42,8 @@ export function createSourceReferenceNavigation(
     WeakMap<Symbol, SourceProjectReference>
   >();
 
-  const isProjectSourceFile = (
-    sourceFile: SourceFile | undefined,
-  ): sourceFile is SourceFile =>
-    sourceFile !== undefined &&
-    !sourceFile.IsDeclarationFile &&
-    sourceFileSet.has(sourceFile);
+  const isProjectSourceFile = (sourceFile: SourceFile | undefined): boolean =>
+    sourceFile !== undefined && sourceFileSet.has(sourceFile);
 
   const isProjectDeclaration = (declaration: Node | undefined): boolean =>
     declaration !== undefined &&
@@ -115,7 +112,7 @@ export function createSourceReferenceNavigation(
       return undefined;
     }
     const declarationFile = ast.getSourceFile(declaration);
-    if (!isProjectSourceFile(declarationFile)) {
+    if (declarationFile === undefined || !isProjectSourceFile(declarationFile)) {
       return undefined;
     }
     const symbol = source.getSourceFileQueries(declarationFile).checker
@@ -137,6 +134,7 @@ export function createSourceReferenceNavigation(
     declarationFor,
     referencesToDeclaration: referenceIndex.referencesToDeclaration,
     referencesForSymbol: referenceIndex.referencesForSymbol,
+    isProjectSourceFile,
     isProjectDeclaration,
   });
 }

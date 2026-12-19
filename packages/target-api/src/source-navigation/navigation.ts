@@ -61,10 +61,8 @@ export function createSourceProgramNavigation(
   source: CheckedSourceProgram,
 ): SourceProgramNavigation {
   const sourceFiles = sourceProjectFiles(source);
-  const sourceFileSet = new Set(
-    sourceFiles.map((sourceFile) => sourceFileIdentity(source.ast, sourceFile)!),
-  );
   const references = createSourceReferenceNavigation(source, sourceFiles);
+  const { isProjectSourceFile } = references;
   const dispatch = createSourceMemberDispatchNavigation(
     source,
     sourceFiles,
@@ -167,7 +165,7 @@ export function createSourceProgramNavigation(
     }
     const dependencies = sourceProjectModuleDependencies(
       source,
-      sourceFileSet,
+      isProjectSourceFile,
       sourceFile,
     );
     moduleDependencyCache.set(sourceFileKey, dependencies);
@@ -201,7 +199,7 @@ export function createSourceProgramNavigation(
     }
     const references = sourceProjectModuleReferences(
       source,
-      sourceFileSet,
+      isProjectSourceFile,
       sourceFile,
     );
     moduleReferenceCache.set(sourceFileKey, references);
@@ -211,7 +209,7 @@ export function createSourceProgramNavigation(
   const moduleSpecifierResolution = (
     moduleSpecifier: Node,
   ): ReturnType<SourceProgramNavigation["moduleSpecifierResolution"]> =>
-    sourceProjectModuleSpecifierResolution(source, sourceFileSet, moduleSpecifier);
+    sourceProjectModuleSpecifierResolution(source, isProjectSourceFile, moduleSpecifier);
 
   const moduleExports = (
     sourceFile: SourceFile,
@@ -224,7 +222,7 @@ export function createSourceProgramNavigation(
     if (cached !== undefined) {
       return cached;
     }
-    const exports = sourceProjectModuleExports(source, sourceFile);
+    const exports = sourceProjectModuleExports(source, isProjectSourceFile, sourceFile);
     moduleExportCache.set(sourceFileKey, exports);
     return exports;
   };
@@ -249,7 +247,7 @@ export function createSourceProgramNavigation(
 
   const projectTypeDeclaration = (node: Node | undefined): Node | undefined => {
     const sourceFile = node === undefined ? undefined : source.ast.getSourceFile(node);
-    if (node === undefined || sourceFile === undefined || sourceFile.IsDeclarationFile) {
+    if (node === undefined || sourceFile === undefined || !isProjectSourceFile(sourceFile)) {
       return undefined;
     }
     const queries = source.getSourceFileQueries(sourceFile);
@@ -367,9 +365,9 @@ export function sourceProjectFiles(
   source: CheckedSourceProgram,
 ): readonly SourceFile[] {
   return Object.freeze(source.sourceFiles.filter(
-    (sourceFile): sourceFile is SourceFile =>
+    sourceFile =>
       sourceFile !== undefined &&
-      !sourceFile.IsDeclarationFile &&
+      !source.ast.isDeclarationFile(sourceFile) &&
       !source.ast.getFileName(sourceFile).startsWith("tsts-provider://"),
   ));
 }

@@ -8,9 +8,7 @@ import type {
 import {
   getStaticModuleReference,
 } from "../module-reference.js";
-import {
-  sourceFileIdentity,
-} from "./identity.js";
+import type { SourceReferenceNavigation } from "./references.js";
 import type {
   SourceProjectModuleDependency,
   SourceProjectModuleExport,
@@ -21,8 +19,11 @@ import {
   primaryDeclaration,
 } from "./syntax.js";
 
+type IsProjectSourceFile = SourceReferenceNavigation["isProjectSourceFile"];
+
 export function sourceProjectModuleExports(
   source: CheckedSourceProgram,
+  isProjectSourceFile: IsProjectSourceFile,
   sourceFile: SourceFile,
 ): readonly SourceProjectModuleExport[] {
   const checker = source.getSourceFileQueries(sourceFile).checker;
@@ -39,7 +40,7 @@ export function sourceProjectModuleExports(
     const declaration = primaryDeclaration(checker, symbol);
     const declarationSourceFile = source.ast.getSourceFile(declaration);
     if (declaration === undefined || declarationSourceFile === undefined ||
-      declarationSourceFile.IsDeclarationFile) {
+      !isProjectSourceFile(declarationSourceFile)) {
       continue;
     }
     moduleExports.push(Object.freeze({
@@ -62,12 +63,12 @@ export function sourceProjectModuleExports(
 
 export function sourceProjectModuleDependencies(
   source: CheckedSourceProgram,
-  sourceFiles: ReadonlySet<string>,
+  isProjectSourceFile: IsProjectSourceFile,
   sourceFile: SourceFile,
 ): readonly SourceProjectModuleDependency[] {
   return sourceProjectModuleReferences(
     source,
-    sourceFiles,
+    isProjectSourceFile,
     sourceFile,
     true,
   );
@@ -75,14 +76,14 @@ export function sourceProjectModuleDependencies(
 
 export function sourceProjectModuleReferences(
   source: CheckedSourceProgram,
-  sourceFiles: ReadonlySet<string>,
+  isProjectSourceFile: IsProjectSourceFile,
   sourceFile: SourceFile,
   runtimeOnly = false,
 ): readonly SourceProjectModuleDependency[] {
   const ast = source.ast;
   const checker = source.getSourceFileQueries(sourceFile).checker;
   const dependencies: SourceProjectModuleDependency[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<SourceFile>();
   for (const statement of ast.statements(sourceFile)) {
     if (statement === undefined) {
       continue;
@@ -100,17 +101,12 @@ export function sourceProjectModuleReferences(
       reference.declaration,
       reference.moduleSpecifier,
       reference.kind,
-      sourceFiles,
+      isProjectSourceFile,
     );
-    const dependencyKey = sourceFileIdentity(ast, dependency?.sourceFile);
-    if (
-      dependency === undefined ||
-      dependencyKey === undefined ||
-      seen.has(dependencyKey)
-    ) {
+    if (dependency === undefined || seen.has(dependency.sourceFile)) {
       continue;
     }
-    seen.add(dependencyKey);
+    seen.add(dependency.sourceFile);
     dependencies.push(dependency);
   }
   return Object.freeze(dependencies);
@@ -118,7 +114,7 @@ export function sourceProjectModuleReferences(
 
 export function sourceProjectModuleSpecifierResolution(
   source: CheckedSourceProgram,
-  sourceFiles: ReadonlySet<string>,
+  isProjectSourceFile: IsProjectSourceFile,
   moduleSpecifier: Node,
 ): SourceProjectModuleSpecifierResolution {
   const sourceFile = source.ast.getSourceFile(moduleSpecifier);
@@ -129,9 +125,7 @@ export function sourceProjectModuleSpecifierResolution(
   if (resolvedSourceFile === undefined) {
     return Object.freeze({ kind: "unresolved", moduleSpecifier });
   }
-  const identity = sourceFileIdentity(source.ast, resolvedSourceFile);
-  return !resolvedSourceFile.IsDeclarationFile &&
-      identity !== undefined && sourceFiles.has(identity)
+  return isProjectSourceFile(resolvedSourceFile)
     ? Object.freeze({
         kind: "project",
         sourceFile: resolvedSourceFile,
@@ -200,12 +194,10 @@ function resolveProjectDependency(
   declaration: Node,
   moduleSpecifier: Node,
   kind: "import" | "export",
-  sourceFiles: ReadonlySet<string>,
+  isProjectSourceFile: IsProjectSourceFile,
 ): SourceProjectModuleDependency | undefined {
   const resolvedSourceFile = resolvedModuleSourceFile(ast, checker, moduleSpecifier);
-  return resolvedSourceFile !== undefined &&
-    !resolvedSourceFile.IsDeclarationFile &&
-    sourceFiles.has(sourceFileIdentity(ast, resolvedSourceFile) ?? "")
+  return resolvedSourceFile !== undefined && isProjectSourceFile(resolvedSourceFile)
     ? {
         sourceFile: resolvedSourceFile,
         declaration,
