@@ -7,7 +7,7 @@ export function typeScriptLoweringSourceFiles(
 ): readonly SourceFile[] {
   const selected = new Set(source.navigation.sourceFiles);
   for (const file of source.sourceFiles) {
-    if (!file.IsDeclarationFile || source.ast.getFileName(file).startsWith("tsts-provider://")) {
+    if (!source.ast.isDeclarationFile(file) || source.ast.getFileName(file).startsWith("tsts-provider://")) {
       continue;
     }
     if (hasSelectedTypeContract(source, file)) {

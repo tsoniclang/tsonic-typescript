@@ -74,7 +74,7 @@ export function createSourceDeclarationReferenceIndex(
   );
   return sealSourceDeclarationReferenceIndex(
     source.ast,
-    new Set(sourceFiles),
+    isProjectDeclaration,
     built,
   );
 }
@@ -271,17 +271,13 @@ function buildSourceDeclarationReferenceIndex(
 
 function sealSourceDeclarationReferenceIndex(
   ast: AstReader,
-  sourceFileSet: ReadonlySet<SourceFile>,
+  isProjectNode: (node: Node | undefined) => boolean,
   built: BuiltSourceDeclarationReferenceIndex,
 ): SourceDeclarationReferenceIndex {
-  const isProjectNode = (node: Node | undefined): node is Node => {
-    const sourceFile = node === undefined ? undefined : ast.getSourceFile(node);
-    return sourceFile !== undefined && sourceFileSet.has(sourceFile);
-  };
   return Object.freeze({
     statistics: built.statistics,
     sourceReferenceFor(node: Node | undefined) {
-      if (!isProjectNode(node)) {
+      if (node === undefined || !isProjectNode(node)) {
         return undefined;
       }
       const queryNode = referenceQueryNode(ast, node);
